@@ -635,7 +635,7 @@ impl CoreStore {
         timestamp: i64,
         vector: Vec<f32>,
     ) -> Result<u32, Error> {
-        self.add_prepared(id, user_id, timestamp, &vector, None)
+        self.add_prepared(id, user_id, timestamp, &vector, None, None)
     }
 
     fn add_prepared(
@@ -645,6 +645,7 @@ impl CoreStore {
         timestamp: i64,
         vector: &[f32],
         prepared: Option<(&[i8], CodeScale)>,
+        deferred: Option<(&mut Vec<(u64, u32)>, &mut Vec<(i64, u32)>)>,
     ) -> Result<u32, Error> {
         debug_assert!(!self.ids.contains_key(&id));
         debug_assert_eq!(vector.len(), self.dimension);
@@ -661,9 +662,17 @@ impl CoreStore {
             vector,
             prepared,
         );
-        self.ids.insert(id, slot);
+        match deferred {
+            Some((ids, timestamps)) => {
+                ids.push((id, slot));
+                timestamps.push((timestamp, slot));
+            }
+            None => {
+                self.ids.insert(id, slot);
+                self.timestamps.insert((timestamp, slot));
+            }
+        }
         self.users.entry(user_id).or_default().insert(slot);
-        self.timestamps.insert((timestamp, slot));
         self.live_len += 1;
         self.generation = generation;
         Ok(slot)
@@ -721,6 +730,17 @@ impl CoreStore {
 
     fn apply_owned(&mut self, batch: Prepared) -> Result<(), Error> {
         let (dimension, stride) = (self.dimension, self.code_stride);
+        // A large add-only batch builds the timestamp index in bulk (a sorted run merged by
+        // `append` costs O(n), not one random B-tree descent per row) and sizes the ID map once.
+        let adds = batch.scales.len();
+        let bulk = adds >= PARALLEL_PREPARE_MIN_ADDS
+            && adds == batch.mutations.len()
+            && adds * 8 >= self.rows.len();
+        let (mut new_ids, mut new_timestamps) = if bulk {
+            (Vec::with_capacity(adds), Vec::with_capacity(adds))
+        } else {
+            (Vec::new(), Vec::new())
+        };
         for mutation in batch.mutations {
             match mutation {
                 OwnedMutation::Add {
@@ -737,10 +757,19 @@ impl CoreStore {
                         timestamp,
                         vector,
                         Some((codes, batch.scales[row])),
+                        bulk.then_some((&mut new_ids, &mut new_timestamps)),
                     )?;
                 }
                 OwnedMutation::Delete(id) => self.delete(id)?,
             }
+        }
+        if bulk {
+            // IDs were checked unique against the store and the batch in `prepare_batch`.
+            new_timestamps.sort_unstable();
+            self.ids.reserve(new_ids.len());
+            self.ids.extend(new_ids);
+            self.timestamps
+                .append(&mut new_timestamps.into_iter().collect());
         }
         Ok(())
     }
