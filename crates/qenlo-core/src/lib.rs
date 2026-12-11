@@ -1259,6 +1259,8 @@ impl CoreStore {
         slots: &[u32],
         k: usize,
     ) -> Result<SearchOutput, Error> {
+        #[cfg(test)]
+        REFERENCE_SCANS.set(REFERENCE_SCANS.get() + 1);
         let mut best = TopK::new(k);
         let dot = dot_implementation();
         let mut previous = None;
@@ -1832,7 +1834,18 @@ fn block_sums(scales: &[CodeScale]) -> [i32; int8::BLOCK_ROWS] {
     sums
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test switches: pretend this CPU has no FP32 screen, and count FP64 reference scans.
+    static NO_FP32_SCREEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static REFERENCE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn fp32_dot_implementation() -> Option<Fp32Dot> {
+    #[cfg(test)]
+    if NO_FP32_SCREEN.get() {
+        return None;
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     if cpu_distance_path() == CpuDistancePath::Fp32Avx2FmaCertified {
         // SAFETY: selected only after runtime AVX2 and FMA detection.
@@ -2712,6 +2725,36 @@ mod tests {
         } else {
             assert_eq!(large, cpu_distance_path());
         }
+    }
+
+    #[test]
+    fn int8_scan_runs_without_an_fp32_screen() {
+        // A CPU with int8 but no FP32 screen (x86-64 without AVX2) must still take the int8
+        // route, not the FP64 reference scan, and return the same hits.
+        let Some(_) = int8_dot_implementation() else {
+            return;
+        };
+        let dimension = 8;
+        let rows = int8_min_rows() + 17;
+        let mut store = CoreStore::new(dimension).unwrap();
+        for id in 0..rows as u64 {
+            let vector: Vec<f32> = (0..dimension)
+                .map(|i| ((id as usize * 31 + i * 7) % 23) as f32 - 11.0)
+                .collect();
+            store.add(id, 0, 0, &vector).unwrap();
+        }
+        let query = [0.5_f32, -1.0, 2.0, 0.25, -0.75, 1.5, -2.0, 1.0];
+        let all = Predicate::ALL;
+        let want = store.search_with_scan(query, &all, 10, ExactScan::Certified);
+        NO_FP32_SCREEN.set(true);
+        REFERENCE_SCANS.set(0);
+        let got = store.search_with_scan(query, &all, 10, ExactScan::Int8);
+        let auto = store.search_with_scan(query, &all, 10, ExactScan::Auto);
+        let reference_scans = REFERENCE_SCANS.get();
+        NO_FP32_SCREEN.set(false);
+        assert_eq!(reference_scans, 0, "fell back to the FP64 reference scan");
+        assert_eq!(got.unwrap().hits, want.as_ref().unwrap().hits);
+        assert_eq!(auto.unwrap().hits, want.unwrap().hits);
     }
 
     #[test]
