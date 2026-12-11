@@ -215,8 +215,11 @@ pub(crate) fn select_row() -> RowKernel {
 fn detect_row() -> RowKernel {
     #[cfg(target_arch = "x86_64")]
     {
-        if select().0 == Isa::Avx512Vnni {
-            // SAFETY: `select` chose VNNI only after detecting every feature this kernel enables.
+        if select().0 == Isa::Avx512Vnni && std::is_x86_feature_detected!("avx512vl") {
+            // SAFETY: `select` chose VNNI only after detecting AVX-512F/BW/VNNI, and VL is
+            // checked here. The row kernel uses 256-bit registers: a sparse scan runs it on rows
+            // scattered in memory, where 512-bit instructions' clock penalty costs more than
+            // their width saves.
             return |q, row, sum| unsafe { row_avx512_vnni(&q.biased, row, sum) };
         }
     }
@@ -243,33 +246,52 @@ pub(crate) fn row_portable(query: &[i8], row: &[i8]) -> i32 {
 }
 
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx512f,avx512bw,avx512vnni")]
+#[target_feature(enable = "avx2,avx512f,avx512bw,avx512vl,avx512vnni")]
 unsafe fn row_avx512_vnni(biased: &[u8], row: &[i8], sum: i32) -> i32 {
     use std::arch::x86_64::*;
     let n = row.len().min(biased.len());
     let (q, r) = (biased.as_ptr(), row.as_ptr());
-    let mut acc = _mm512_setzero_si512();
+    let mut acc0 = _mm256_setzero_si256();
+    let mut acc1 = _mm256_setzero_si256();
     let mut at = 0;
     // SAFETY: full loads stay below n; the tail load is masked to the n - at remaining bytes.
     unsafe {
         while at + 64 <= n {
-            acc = _mm512_dpbusd_epi32(
-                acc,
-                _mm512_loadu_si512(q.add(at).cast()),
-                _mm512_loadu_si512(r.add(at).cast()),
+            acc0 = _mm256_dpbusd_epi32(
+                acc0,
+                _mm256_loadu_si256(q.add(at).cast()),
+                _mm256_loadu_si256(r.add(at).cast()),
+            );
+            acc1 = _mm256_dpbusd_epi32(
+                acc1,
+                _mm256_loadu_si256(q.add(at + 32).cast()),
+                _mm256_loadu_si256(r.add(at + 32).cast()),
             );
             at += 64;
         }
-        if at < n {
-            let mask: __mmask64 = (1u64 << (n - at)) - 1;
-            acc = _mm512_dpbusd_epi32(
-                acc,
-                _mm512_maskz_loadu_epi8(mask, q.add(at).cast()),
-                _mm512_maskz_loadu_epi8(mask, r.add(at).cast()),
+        while at < n {
+            let left = (n - at).min(32);
+            let mask: __mmask32 = if left == 32 {
+                u32::MAX
+            } else {
+                (1u32 << left) - 1
+            };
+            acc0 = _mm256_dpbusd_epi32(
+                acc0,
+                _mm256_maskz_loadu_epi8(mask, q.add(at).cast()),
+                _mm256_maskz_loadu_epi8(mask, r.add(at).cast()),
             );
+            at += left;
         }
+        let acc = _mm256_add_epi32(acc0, acc1);
+        let half = _mm_add_epi32(
+            _mm256_castsi256_si128(acc),
+            _mm256_extracti128_si256::<1>(acc),
+        );
+        let pairs = _mm_add_epi32(half, _mm_shuffle_epi32::<0b01_00_11_10>(half));
+        let total = _mm_add_epi32(pairs, _mm_shuffle_epi32::<0b10_11_00_01>(pairs));
+        _mm_cvtsi128_si32(total) - (sum << 7)
     }
-    _mm512_reduce_add_epi32(acc) - (sum << 7)
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]

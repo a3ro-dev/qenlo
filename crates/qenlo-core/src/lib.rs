@@ -516,11 +516,12 @@ impl CoreStore {
     }
 
     /// Whether a batched scan should use the interleaved blocks: they compute every lane of each
-    /// touched block, so below two eligible rows in three lanes the row-major codes win. Single
-    /// queries always use the row-major codes, which measured faster at d = 100 and d = 256.
+    /// touched block, so below one eligible row in four lanes the row-major codes win (GloVe-100,
+    /// 1000-query batches). Single queries always use the row-major codes: they are bound by
+    /// memory reads, and rows read only the eligible rows; measured faster at d = 100 and 256.
     fn blocks_dense_enough(&self, slots: &[u32]) -> bool {
         let blocks = block_runs(slots).count();
-        slots.len() * 3 >= blocks * BLOCK_SPAN * 2
+        slots.len() * 4 >= blocks * BLOCK_SPAN
     }
 
     fn view(&self, slot: u32) -> RecordRef<'_> {
@@ -937,23 +938,9 @@ impl CoreStore {
         let exact_dot = dot_implementation();
         let dense = self.blocks_dense_enough(&slots);
         let row_kernel = int8::select_row();
-        struct Prepared {
-            codes: int8::QueryCodes,
-            scale: f64,
-            half_code_l1: f64,
-        }
-        let prepared: Vec<Prepared> = normalized
+        let prepared: Vec<Int8Query> = normalized
             .iter()
-            .map(|query| {
-                let mut codes = Vec::with_capacity(self.code_stride);
-                let scale = quantize_into(query, self.code_stride, &mut codes);
-                let code_l1 = codes.iter().map(|&code| f64::from(code).abs()).sum::<f64>();
-                Prepared {
-                    codes: int8::QueryCodes::new(codes),
-                    scale: f64::from(scale.scale),
-                    half_code_l1: 0.5 * code_l1,
-                }
-            })
+            .map(|query| Int8Query::new(query, self.code_stride))
             .collect();
         let parts = pool::threads().min(slots.len().div_ceil(BLOCK_SPAN)).max(1);
         let per = slots.len().div_ceil(parts);
@@ -962,26 +949,19 @@ impl CoreStore {
             let end = (start + per).min(slots.len());
             let mut best: Vec<TopK> = (0..prepared.len()).map(|_| TopK::new(k)).collect();
             // Slots come from `filter` under `&self`, so they need no per-row revalidation.
-            let check = |best: &mut TopK,
-                         query: &Prepared,
-                         normalized: &[f32],
-                         slot: u32,
-                         dot: i32,
-                         row: CodeScale| {
-                let scales = query.scale * f64::from(row.scale);
-                let approximate = scales * f64::from(dot);
-                // Same certified bound as the single-query int8 scan.
-                let bound = (scales * query.half_code_l1 + query.scale * 0.5 * f64::from(row.l1))
-                    * 1.0001
-                    + 1e-7;
-                if best
-                    .cutoff()
-                    .is_none_or(|cutoff| 1.0 - approximate - bound <= f64::from(cutoff) + 1e-6)
-                {
-                    best.offer(
+            let mut thresholds = vec![f64::NEG_INFINITY; prepared.len()];
+            let consider = |best: &mut [TopK],
+                            thresholds: &mut [f64],
+                            query: usize,
+                            slot: u32,
+                            dot: i32,
+                            row: CodeScale| {
+                if prepared[query].upper(dot, row) >= thresholds[query] {
+                    best[query].offer(
                         self.rows[slot as usize].id,
-                        (1.0 - exact_dot(normalized, self.row(slot))) as f32,
+                        (1.0 - exact_dot(&normalized[query], self.row(slot))) as f32,
                     );
+                    thresholds[query] = int8_threshold(&best[query]);
                 }
             };
             let part_slots = &slots[start..end];
@@ -992,30 +972,35 @@ impl CoreStore {
                         self.prefetch_code_row(ahead);
                     }
                     let (row, scale) = self.code_row(slot);
-                    for ((query, best), normalized) in
-                        prepared.iter().zip(&mut best).zip(&normalized)
-                    {
-                        check(
-                            best,
-                            query,
-                            normalized,
-                            slot,
-                            row_kernel(&query.codes, row, scale.sum),
-                            scale,
-                        );
+                    for (query, query8) in prepared.iter().enumerate() {
+                        let dot = row_kernel(&query8.codes, row, scale.sum);
+                        consider(&mut best, &mut thresholds, query, slot, dot, scale);
                     }
                 }
-                return best;
-            }
-            // Each block's codes stay in L1 while every query passes over them.
-            for run in block_runs(part_slots) {
-                let (block, scales) = self.code_block(run[0]);
-                let sums = block_sums(scales);
-                for ((query, best), normalized) in prepared.iter().zip(&mut best).zip(&normalized) {
-                    let dots = kernel(&query.codes, block, &sums);
-                    for &slot in run {
-                        let lane = slot as usize % BLOCK_SPAN;
-                        check(best, query, normalized, slot, dots[lane], scales[lane]);
+            } else {
+                // Each block's codes stay in L1 while every query passes over them.
+                for run in block_runs(part_slots) {
+                    let (block, scales) = self.code_block(run[0]);
+                    let sums = block_sums(scales);
+                    let (first, lanes, row_scale, row_l1) = block_screen_inputs(run, scales);
+                    for (query, query8) in prepared.iter().enumerate() {
+                        let dots = kernel(&query8.codes, block, &sums);
+                        let mut hits =
+                            screen_block(query8, &dots, &row_scale, &row_l1, thresholds[query]);
+                        hits &= lanes;
+                        while hits != 0 {
+                            let lane = hits.trailing_zeros() as usize;
+                            hits &= hits - 1;
+                            let slot = first + lane as u32;
+                            consider(
+                                &mut best,
+                                &mut thresholds,
+                                query,
+                                slot,
+                                dots[lane],
+                                scales[lane],
+                            );
+                        }
                     }
                 }
             }
@@ -1169,17 +1154,7 @@ impl CoreStore {
                 scan == ExactScan::Int8
                     || (scan == ExactScan::Auto && slots.len() >= int8_min_rows())
             })
-            .map(|(_, dot)| {
-                let mut codes = Vec::with_capacity(self.code_stride);
-                let scale = quantize_into(query, self.code_stride, &mut codes);
-                let code_l1 = codes.iter().map(|&code| f64::from(code).abs()).sum::<f64>();
-                (
-                    dot,
-                    int8::QueryCodes::new(codes),
-                    f64::from(scale.scale),
-                    code_l1,
-                )
-            });
+            .map(|_| Int8Query::new(query, self.code_stride));
         let row_kernel = int8::select_row();
         let parts = match scan {
             ExactScan::Certified | ExactScan::Int8 | ExactScan::Legacy => 1,
@@ -1201,29 +1176,10 @@ impl CoreStore {
             let mut previous = start.checked_sub(1).map(|prior| slots[prior]);
             let mut best = TopK::new(k);
             let part_slots = &slots[start..end];
-            if let Some((_, query_codes, query_scale, query_code_l1)) = &int8 {
-                let half_code_l1 = 0.5 * query_code_l1;
-                let half_query_scale = 0.5 * query_scale;
-                // The exact running cutoff only shrinks, so a row whose distance lower bound
-                // exceeds it can never reach the final top k.
-                let consider = |best: &mut TopK, slot: u32, integer_dot: i32, row: CodeScale| {
-                    let scales = query_scale * f64::from(row.scale);
-                    let approximate = scales * f64::from(integer_dot);
-                    // |q.x - approximate| <= sq*sx/2*|cq|_1 + sq/2*|x|_1 (quantize_into),
-                    // padded for f64 rounding; the integer dot itself is exact.
-                    let bound = (scales * half_code_l1 + half_query_scale * f64::from(row.l1))
-                        * 1.0001
-                        + 1e-7;
-                    if best
-                        .cutoff()
-                        .is_none_or(|cutoff| 1.0 - approximate - bound <= f64::from(cutoff) + 1e-6)
-                    {
-                        best.offer(
-                            self.rows[slot as usize].id,
-                            (1.0 - exact_dot(query, self.row(slot))) as f32,
-                        );
-                    }
-                };
+            if let Some(query8) = &int8 {
+                // The exact running cutoff only shrinks, so a row whose similarity upper bound
+                // misses it can never reach the final top k.
+                let mut threshold = f64::NEG_INFINITY;
                 for (index, &slot) in part_slots.iter().enumerate() {
                     if let Some(&ahead) = part_slots.get(index + PREFETCH_ROWS) {
                         self.prefetch_code_row(ahead);
@@ -1232,12 +1188,13 @@ impl CoreStore {
                         self.eligible_row(slot, &mut previous, predicate)?;
                     }
                     let (row, scale) = self.code_row(slot);
-                    consider(
-                        &mut best,
-                        slot,
-                        row_kernel(query_codes, row, scale.sum),
-                        scale,
-                    );
+                    if query8.upper(row_kernel(&query8.codes, row, scale.sum), scale) >= threshold {
+                        best.offer(
+                            self.rows[slot as usize].id,
+                            (1.0 - exact_dot(query, self.row(slot))) as f32,
+                        );
+                        threshold = int8_threshold(&best);
+                    }
                 }
                 return Ok(best);
             }
@@ -1558,6 +1515,86 @@ type Fp32Dot = fn(&[f32], &[f32]) -> f32;
 
 /// The int8 first-pass kernel for this CPU. Every target has one; the portable kernel is plain
 /// integer arithmetic the compiler vectorizes for the target's SIMD baseline.
+/// One query's side of the certified int8 first pass. `quantize_into` gives
+/// `|q.x - sq*sx*dot| <= sq*sx/2*|cq|_1 + sq/2*|x|_1`, so a row can reach the top k only if
+/// `sx * (sq*dot + a) + b*|x|_1 >= 1 - cutoff`, with `a = sq*|cq|_1/2` and `b = sq/2` padded by
+/// 1.0001 and the threshold by 1.1e-6 for f64 rounding (the integer dot itself is exact).
+struct Int8Query {
+    codes: int8::QueryCodes,
+    scale: f64,
+    a: f64,
+    b: f64,
+}
+
+impl Int8Query {
+    fn new(query: &[f32], stride: usize) -> Self {
+        let mut codes = Vec::with_capacity(stride);
+        let scale = f64::from(quantize_into(query, stride, &mut codes).scale);
+        let code_l1 = codes.iter().map(|&code| f64::from(code).abs()).sum::<f64>();
+        Self {
+            codes: int8::QueryCodes::new(codes),
+            scale,
+            a: 1.0001 * scale * 0.5 * code_l1,
+            b: 1.0001 * scale * 0.5,
+        }
+    }
+
+    /// Upper bound on the row's true cosine similarity to the query.
+    #[inline(always)]
+    fn upper(&self, dot: i32, row: CodeScale) -> f64 {
+        f64::from(row.scale) * (self.scale * f64::from(dot) + self.a) + self.b * f64::from(row.l1)
+    }
+}
+
+/// Lanes of an interleaved block whose upper bound may reach `threshold`, as a bit mask.
+///
+/// A branch-free f32 screen over all lanes. Its threshold sits 1e-5 below the f64 one, far more
+/// than f32 rounding of these O(1) terms (each dot is exact in f32, being below 2^24), so it never
+/// drops a row the f64 test in `Int8Query::upper` would keep; the few rows it passes get that test.
+#[inline(always)]
+fn screen_block(
+    query: &Int8Query,
+    dots: &[i32; int8::BLOCK_ROWS],
+    row_scale: &[f32; int8::BLOCK_ROWS],
+    row_l1: &[f32; int8::BLOCK_ROWS],
+    threshold: f64,
+) -> u32 {
+    let screen = (threshold - 1e-5) as f32;
+    let (scale, a, b) = (query.scale as f32, query.a as f32, query.b as f32);
+    let mut hits = 0u32;
+    for lane in 0..int8::BLOCK_ROWS {
+        let upper = row_scale[lane] * (scale * dots[lane] as f32 + a) + b * row_l1[lane];
+        hits |= u32::from(upper >= screen) << lane;
+    }
+    hits
+}
+
+/// The scales and L1 norms of a block's rows as separate arrays, and a mask of the lanes `run`
+/// covers, for `screen_block`.
+fn block_screen_inputs(
+    run: &[u32],
+    scales: &[CodeScale],
+) -> (u32, u32, [f32; int8::BLOCK_ROWS], [f32; int8::BLOCK_ROWS]) {
+    let first = run[0] - run[0] % BLOCK_SPAN as u32;
+    let lanes = run
+        .iter()
+        .fold(0u32, |lanes, &slot| lanes | 1 << (slot - first));
+    let mut row_scale = [0.0f32; int8::BLOCK_ROWS];
+    let mut row_l1 = [0.0f32; int8::BLOCK_ROWS];
+    for (lane, scale) in scales.iter().enumerate() {
+        row_scale[lane] = scale.scale;
+        row_l1[lane] = scale.l1;
+    }
+    (first, lanes, row_scale, row_l1)
+}
+
+/// The similarity a row's upper bound must reach to possibly enter `best`.
+#[inline(always)]
+fn int8_threshold(best: &TopK) -> f64 {
+    best.cutoff()
+        .map_or(f64::NEG_INFINITY, |cutoff| 1.0 - 1.1e-6 - f64::from(cutoff))
+}
+
 #[inline(always)]
 fn prefetch(pointer: *const i8) {
     #[cfg(target_arch = "x86_64")]

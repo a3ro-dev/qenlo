@@ -581,7 +581,7 @@ impl GraphIndex {
     /// Build an index over `data` (row-major, `data.len() / dim` rows).
     pub fn build(data: &[f32], dim: usize, metric: Metric, config: GraphConfig) -> Self {
         assert!(
-            dim > 0 && data.len() % dim == 0,
+            dim > 0 && data.len().is_multiple_of(dim),
             "data length must be a multiple of dim"
         );
         let n = data.len() / dim;
@@ -814,7 +814,7 @@ impl GraphIndex {
                     break;
                 }
                 let lists = &self.upper[slot as usize];
-                if level - 1 >= lists.len() {
+                if level > lists.len() {
                     break;
                 }
                 for &n in &lists[level - 1] {
