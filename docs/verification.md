@@ -1,5 +1,22 @@
 # Verification record
 
+## Exact filtered search work (2026-12-12)
+
+Linux, 4 vCPU Xeon 2.1 GHz with AVX-512 VNNI, 15 GB RAM, no GPU, rustc 1.98.0.
+`cargo test --workspace --no-default-features`, `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` passed. qenlo-core also
+passed with `QENLO_NO_AVX512=1` (AVX2 kernels). Python SDK: 23 passed, 1 skipped
+(no GPU). `--all-features` and GPU tests were not run: no GPU and no C++ toolchain
+setup for the optional features on this host.
+
+aarch64 was cross-built and tested under qemu-user, not on ARM hardware:
+qenlo-core passed with the NEON kernels; qenlo and qenlo-ffi passed except
+`committed_data_survives_process_exit_and_partial_staging`, which re-executes
+`current_exe()` and cannot run under qemu-user without binfmt. That is an
+emulation limit, not a pass, and no ARM speed is claimed.
+
+Benchmark method and numbers: [results-2026-12-12-exact-filtered.md](results-2026-12-12-exact-filtered.md).
+
 ## Alpha.5 release candidate (2026-09-08)
 
 The retained development reducer found 31 compatible CPU/GPU pairs. A
