@@ -7,7 +7,7 @@ import json
 import warnings
 from dataclasses import dataclass
 from os import PathLike
-from typing import Any, Iterable, Literal, Sequence
+from typing import Any, Iterable, Literal, Sequence, cast
 
 from ._native import LIB, Handle, last_error, take_string
 
@@ -111,6 +111,9 @@ class SearchResponse:
     """
 
     __slots__ = ("results", "_report", "_report_json")
+    results: tuple[SearchResult, ...]
+    _report: ExecutionReport | None
+    _report_json: str | None
 
     def __init__(self, results: tuple[SearchResult, ...], report: ExecutionReport) -> None:
         object.__setattr__(self, "results", results)
@@ -127,9 +130,12 @@ class SearchResponse:
 
     @property
     def report(self) -> ExecutionReport:
-        if self._report is None:
-            object.__setattr__(self, "_report", _parse_report(self._report_json))
-        return self._report
+        report = self._report
+        if report is None:
+            assert self._report_json is not None
+            report = _parse_report(self._report_json)
+            object.__setattr__(self, "_report", report)
+        return report
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError(f"cannot assign to field {name!r}")
@@ -297,7 +303,7 @@ class Collection:
             raise ValueError(f"expected vector dimension {self.dimension}, got {len(vector)}")
         array_type = ctypes.c_float * self.dimension
         try:
-            view = memoryview(vector)
+            view = memoryview(cast(Any, vector))
         except TypeError:
             view = None
         if view is not None and view.format == "f" and view.itemsize == 4 and view.c_contiguous:
