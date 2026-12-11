@@ -83,7 +83,7 @@ fn detect() -> (Isa, BlockKernel) {
 
 /// Write one row's codes (row-major, `stride` long) into its lane of an interleaved block.
 pub(crate) fn scatter_row(block: &mut [i8], lane: usize, row: &[i8]) {
-    for (group, codes) in row.chunks_exact(4).enumerate() {
+    for (group, codes) in row.as_chunks::<4>().0.iter().enumerate() {
         let at = (group * BLOCK_ROWS + lane) * 4;
         block[at..at + 4].copy_from_slice(codes);
     }
@@ -92,10 +92,12 @@ pub(crate) fn scatter_row(block: &mut [i8], lane: usize, row: &[i8]) {
 pub(crate) fn block_portable(query: &[i8], block: &[i8]) -> [i32; BLOCK_ROWS] {
     let mut out = [0i32; BLOCK_ROWS];
     for (codes, lanes) in query
-        .chunks_exact(4)
-        .zip(block.chunks_exact(4 * BLOCK_ROWS))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(block.as_chunks::<{ 4 * BLOCK_ROWS }>().0)
     {
-        for (lane, row) in lanes.chunks_exact(4).enumerate() {
+        for (lane, row) in lanes.as_chunks::<4>().0.iter().enumerate() {
             out[lane] += codes
                 .iter()
                 .zip(row)

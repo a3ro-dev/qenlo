@@ -1,6 +1,5 @@
 //! Portable canonical storage and exact filtered vector search for Qenlo.
 
-pub mod graph;
 mod int8;
 
 use std::cmp::Ordering;

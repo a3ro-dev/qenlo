@@ -10,8 +10,10 @@ use std::time::Instant;
 fn rd<T: Copy, const W: usize>(p: &std::path::Path, f: fn([u8; W]) -> T) -> Vec<T> {
     std::fs::read(p)
         .unwrap()
-        .chunks_exact(W)
-        .map(|c| f(c.try_into().unwrap()))
+        .as_chunks::<W>()
+        .0
+        .iter()
+        .map(|&c| f(c))
         .collect()
 }
 fn num(s: &str, key: &str) -> i64 {
