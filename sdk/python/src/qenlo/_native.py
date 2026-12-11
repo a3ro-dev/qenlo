@@ -45,6 +45,14 @@ LIB.qenlo_collection_new_configured.argtypes = [
     ctypes.c_uint64,
 ]
 LIB.qenlo_collection_new_configured.restype = Handle
+LIB.qenlo_collection_new_with_budget.argtypes = [
+    ctypes.c_size_t,
+    ctypes.c_uint32,
+    ctypes.c_uint32,
+    ctypes.c_uint64,
+    ctypes.c_uint64,
+]
+LIB.qenlo_collection_new_with_budget.restype = Handle
 LIB.qenlo_collection_create.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
 LIB.qenlo_collection_create.restype = Handle
 LIB.qenlo_collection_create_configured.argtypes = [

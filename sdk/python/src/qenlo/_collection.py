@@ -136,12 +136,21 @@ class Collection:
         backend: ExecutionMode = "cpu",
         gpu_filter_mode: GpuFilterMode = "gpu-predicate",
         gpu_allocation_budget_bytes: int = _DEFAULT_GPU_BUDGET_BYTES,
+        max_load_bytes: int | None = None,
     ) -> Collection:
-        """Create an in-memory collection with an explicit execution policy."""
+        """Create an in-memory collection with an explicit execution policy.
+
+        ``max_load_bytes`` sets the admission budget for the canonical store (default
+        512 MiB), which caps how many rows the collection accepts.
+        """
         values = cls._config_values(
             dimension, backend, gpu_filter_mode, gpu_allocation_budget_bytes
         )
-        return cls(LIB.qenlo_collection_new_configured(*values), dimension)
+        if max_load_bytes is None:
+            return cls(LIB.qenlo_collection_new_configured(*values), dimension)
+        if not isinstance(max_load_bytes, int) or max_load_bytes <= 0:
+            raise ValueError("max_load_bytes must be a positive int")
+        return cls(LIB.qenlo_collection_new_with_budget(*values, max_load_bytes), dimension)
 
     @classmethod
     def create(
