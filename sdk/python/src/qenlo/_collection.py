@@ -82,10 +82,67 @@ class ExecutionReport:
     batch_size: int
 
 
-@dataclass(frozen=True, slots=True)
+_REPORT_INTS = (
+    "operation_id",
+    "index_generation",
+    "total_duration_ns",
+    "lock_wait_ns",
+    "eligible_rows",
+    "upload_bytes",
+    "readback_bytes",
+    "allocation_bytes",
+    "candidates",
+)
+
+
+def _parse_report(text: str) -> ExecutionReport:
+    report: dict[str, Any] = json.loads(text)
+    for name in _REPORT_INTS:
+        if report[name] is not None:
+            report[name] = int(report[name])
+    return ExecutionReport(**report)
+
+
 class SearchResponse:
-    results: tuple[SearchResult, ...]
-    report: ExecutionReport
+    """Hits in distance-then-ID order, and the execution report.
+
+    The report is parsed from its JSON form the first time it is read, so a caller
+    that only wants the hits does not pay for it.
+    """
+
+    __slots__ = ("results", "_report", "_report_json")
+
+    def __init__(self, results: tuple[SearchResult, ...], report: ExecutionReport) -> None:
+        object.__setattr__(self, "results", results)
+        object.__setattr__(self, "_report", report)
+        object.__setattr__(self, "_report_json", None)
+
+    @classmethod
+    def _from_json(cls, results: tuple[SearchResult, ...], report_json: str) -> SearchResponse:
+        response = cls.__new__(cls)
+        object.__setattr__(response, "results", results)
+        object.__setattr__(response, "_report", None)
+        object.__setattr__(response, "_report_json", report_json)
+        return response
+
+    @property
+    def report(self) -> ExecutionReport:
+        if self._report is None:
+            object.__setattr__(self, "_report", _parse_report(self._report_json))
+        return self._report
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"cannot assign to field {name!r}")
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SearchResponse):
+            return NotImplemented
+        return (self.results, self.report) == (other.results, other.report)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self) -> str:
+        return f"SearchResponse(results={self.results!r}, report={self.report!r})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,31 +428,11 @@ class Collection:
                     results, ids, rows.value, distances, rows.value
                 )
             )
-            report: dict[str, Any] = json.loads(
-                take_string(LIB.qenlo_search_results_report_json(results))
-            )
+            report_json = take_string(LIB.qenlo_search_results_report_json(results))
         finally:
             LIB.qenlo_search_results_free(results)
-        for name in (
-            "operation_id",
-            "index_generation",
-            "total_duration_ns",
-            "lock_wait_ns",
-            "eligible_rows",
-            "upload_bytes",
-            "readback_bytes",
-            "allocation_bytes",
-            "candidates",
-        ):
-            if report[name] is not None:
-                report[name] = int(report[name])
-        return SearchResponse(
-            results=tuple(
-                SearchResult(id=int(ids[row]), distance=float(distances[row]))
-                for row in range(rows.value)
-            ),
-            report=ExecutionReport(**report),
-        )
+        # ctypes arrays already yield Python ints and floats
+        return SearchResponse._from_json(tuple(map(SearchResult, ids, distances)), report_json)
 
     def stats(self) -> CollectionStats:
         """Return canonical, durable, and lifecycle state without row payloads."""
