@@ -1,0 +1,206 @@
+//! Exact filtered search on a shared workload (bench/exact_prep.py), embedded, in-process.
+//! usage: exact_bench <raw dir> <workload dir> <system label>
+//! Prints one JSON line per (scenario, mode). Modes:
+//!   1t   one query at a time, scan on one thread (ExactScan::Int8)
+//!   auto one query at a time, Qenlo's default route (may split one scan over all cores)
+//!   tput 4 client threads issuing queries concurrently, each scan single-threaded (QPS)
+use qenlo_core::{CoreStore, ExactScan, Predicate, TimestampRange};
+use std::time::Instant;
+
+fn rd<T: Copy, const W: usize>(p: &std::path::Path, f: fn([u8; W]) -> T) -> Vec<T> {
+    std::fs::read(p)
+        .unwrap()
+        .chunks_exact(W)
+        .map(|c| f(c.try_into().unwrap()))
+        .collect()
+}
+fn num(s: &str, key: &str) -> i64 {
+    let i = s.find(&format!("\"{key}\"")).unwrap() + key.len() + 3;
+    s[i..]
+        .trim_start_matches([':', ' '])
+        .split([',', '}', '\n'])
+        .next()
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let (raw, wl) = (std::path::Path::new(&a[1]), std::path::Path::new(&a[2]));
+    let w = std::fs::read_to_string(wl.join("workload.json")).unwrap();
+    let (n, dim, nq) = (
+        num(&w, "n") as usize,
+        num(&w, "dim") as usize,
+        num(&w, "nq") as usize,
+    );
+    let base: Vec<f32> = rd(&raw.join("base.f32"), f32::from_le_bytes);
+    let query: Vec<f32> = rd(&wl.join("query.f32"), f32::from_le_bytes);
+    let ts: Vec<i64> = rd(&wl.join("ts.i64"), i64::from_le_bytes);
+    let user: Vec<i64> = rd(&wl.join("user.i64"), i64::from_le_bytes);
+    let t = Instant::now();
+    let mut store = CoreStore::new(dim).unwrap();
+    for i in 0..n {
+        store
+            .add(
+                i as u64,
+                user[i] as u64,
+                ts[i],
+                &base[i * dim..(i + 1) * dim],
+            )
+            .unwrap();
+    }
+    let ingest = t.elapsed().as_secs_f64();
+
+    let threads = std::thread::available_parallelism().map_or(1, |x| x.get());
+    // scenarios
+    let sc = &w[w.find("\"scenarios\"").unwrap()..];
+    for block in sc.split('{').skip(1) {
+        let name = block
+            .split("\"name\": \"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_string();
+        let u = num(block, "user");
+        let (lo, hi) = (num(block, "ts_lo"), num(block, "ts_hi"));
+        let eligible = num(block, "eligible");
+        let pred = Predicate::new(
+            (u >= 0).then_some(u as u64),
+            TimestampRange::new(Some(lo), Some(hi)),
+        );
+        let gt: Vec<i32> = rd(&wl.join(format!("gt_{name}.i32")), i32::from_le_bytes);
+        let gd: Vec<f64> = rd(&wl.join(format!("gd_{name}.f64")), f64::from_le_bytes);
+        let score = |qi: usize, hits: &[qenlo_core::SearchHit]| -> (usize, bool) {
+            let truth = &gt[qi * 10..qi * 10 + 10];
+            // Tie-aware recall (ann-benchmarks style): a returned row counts when its true FP64
+            // distance, recomputed here from the raw vectors, is within 1e-6 of the k-th true
+            // distance. Datasets with duplicate vectors otherwise penalise valid tie orders.
+            let kk = 10.min(eligible as usize);
+            let q = &query[qi * dim..(qi + 1) * dim];
+            let qn = q
+                .iter()
+                .map(|&v| f64::from(v) * f64::from(v))
+                .sum::<f64>()
+                .sqrt();
+            let id_hits = hits
+                .iter()
+                .take(kk)
+                .filter(|h| {
+                    let r = &base[h.id as usize * dim..(h.id as usize + 1) * dim];
+                    let rn = r
+                        .iter()
+                        .map(|&v| f64::from(v) * f64::from(v))
+                        .sum::<f64>()
+                        .sqrt();
+                    let dot = q
+                        .iter()
+                        .zip(r)
+                        .map(|(&a, &b)| f64::from(a) * f64::from(b))
+                        .sum::<f64>();
+                    1.0 - dot / (qn * rn) <= gd[qi * 10 + kk - 1] + 1e-6
+                })
+                .count();
+            let _ = truth;
+            // exact = same distances as the fp64 truth, position by position (ties may swap ids)
+            let exact = hits.len() == 10.min(eligible as usize)
+                && hits
+                    .iter()
+                    .enumerate()
+                    .all(|(j, h)| (f64::from(h.distance) - gd[qi * 10 + j]).abs() < 1e-5);
+            (id_hits, exact)
+        };
+        let modes: Vec<&str> =
+            std::env::var("MODES").map_or(vec!["1t", "auto", "tput", "batch"], |m| {
+                m.split(',')
+                    .map(|x| Box::leak(x.to_string().into_boxed_str()) as &str)
+                    .collect()
+            });
+        for &mode in &modes {
+            let scan = if mode == "auto" {
+                ExactScan::Auto
+            } else {
+                ExactScan::Int8
+            };
+            for q in query.chunks_exact(dim).take(20) {
+                store.search_with_scan(q, &pred, 10, scan).unwrap();
+            }
+            let (mut lat, mut hits, mut exact) = (Vec::new(), 0usize, 0usize);
+            let t = Instant::now();
+            if mode == "batch" {
+                // One call with every query: Qenlo's batched exact search (all cores).
+                let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
+                for (qi, r) in out.iter().enumerate() {
+                    let (a, b) = score(qi, &r.hits);
+                    hits += a;
+                    exact += b as usize;
+                }
+            } else if mode == "tput" {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let res: Vec<(usize, usize)> = std::thread::scope(|s| {
+                    let hs: Vec<_> = (0..threads)
+                        .map(|_| {
+                            s.spawn(|| {
+                                let (mut h, mut e) = (0, 0);
+                                loop {
+                                    let qi =
+                                        next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    if qi >= nq {
+                                        break;
+                                    }
+                                    let r = store
+                                        .search_with_scan(
+                                            &query[qi * dim..(qi + 1) * dim],
+                                            &pred,
+                                            10,
+                                            scan,
+                                        )
+                                        .unwrap();
+                                    let (a, b) = score(qi, &r.hits);
+                                    h += a;
+                                    e += b as usize;
+                                }
+                                (h, e)
+                            })
+                        })
+                        .collect();
+                    hs.into_iter().map(|h| h.join().unwrap()).collect()
+                });
+                for (h, e) in res {
+                    hits += h;
+                    exact += e;
+                }
+            } else {
+                for (qi, q) in query.chunks_exact(dim).enumerate() {
+                    let s = Instant::now();
+                    let r = store.search_with_scan(q, &pred, 10, scan).unwrap();
+                    lat.push(s.elapsed().as_secs_f64() * 1e3);
+                    let (a, b) = score(qi, &r.hits);
+                    hits += a;
+                    exact += b as usize;
+                }
+            }
+            let total = t.elapsed().as_secs_f64();
+            lat.sort_by(f64::total_cmp);
+            let p = |f: f64| {
+                if lat.is_empty() {
+                    -1.0
+                } else {
+                    lat[((lat.len() as f64 * f) as usize).min(lat.len() - 1)]
+                }
+            };
+            println!(
+                "{{\"system\":\"{}\",\"scenario\":\"{name}\",\"eligible\":{eligible},\"mode\":\"{mode}\",\"qps\":{:.1},\"p50_ms\":{:.3},\"p99_ms\":{:.3},\"recall\":{:.4},\"exact_frac\":{:.4},\"ingest_s\":{ingest:.2}}}",
+                a[3],
+                nq as f64 / total,
+                p(0.5),
+                p(0.99),
+                hits as f64 / (nq * 10.min(eligible as usize)) as f64,
+                exact as f64 / nq as f64
+            );
+        }
+    }
+}

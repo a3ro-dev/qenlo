@@ -1,5 +1,8 @@
 //! Portable canonical storage and exact filtered vector search for Qenlo.
 
+pub mod graph;
+mod int8;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 use std::fmt;
@@ -141,7 +144,11 @@ struct Lane([f32; LANE]);
 const LANE: usize = 8;
 
 /// Rows per vector chunk. Small under test so every test crosses chunk edges.
-const CHUNK_ROWS: usize = if cfg!(test) { 8 } else { 1024 };
+const CHUNK_ROWS: usize = if cfg!(all(test, not(qenlo_probe))) {
+    8
+} else {
+    1024
+};
 /// Int8 code rows are zero-padded to whole 16-byte AVX2 loads.
 const CODE_ALIGN: usize = 16;
 
@@ -149,6 +156,8 @@ const CODE_ALIGN: usize = 16;
 struct Chunk {
     vectors: Vec<Lane>,
     codes: Vec<i8>,
+    /// The same codes row-major, for scans whose eligible rows are too sparse for whole blocks.
+    row_codes: Vec<i8>,
     scales: Vec<CodeScale>,
 }
 
@@ -157,6 +166,8 @@ struct Chunk {
 struct CodeScale {
     scale: f32,
     l1: f32,
+    /// Sum of the row's codes, for kernels that bias the query to unsigned bytes.
+    sum: i32,
 }
 
 /// Append int8 codes for a unit vector: `x_i = scale * code_i + e_i` with `|e_i| <= scale / 2`
@@ -178,9 +189,12 @@ fn quantize_into(vector: &[f32], stride: usize, codes: &mut Vec<i8>) -> CodeScal
         .iter()
         .map(|&value| f64::from(value).abs())
         .sum::<f64>();
+    let tail = codes.len() - stride;
+    let sum = codes[tail..].iter().map(|&code| i32::from(code)).sum();
     CodeScale {
         scale,
         l1: (l1 as f32).next_up(),
+        sum,
     }
 }
 
@@ -325,6 +339,8 @@ pub struct CoreStore {
     lanes_per_row: usize,
     code_stride: usize,
     rows: Vec<RowMeta>,
+    /// Each slot's timestamp in slot order, so a broad range filter scans 8 bytes per row.
+    slot_timestamps: Vec<i64>,
     chunks: Vec<Chunk>,
     ids: HashMap<u64, u32>,
     users: BTreeMap<u64, BTreeSet<u32>>,
@@ -344,6 +360,7 @@ impl CoreStore {
             lanes_per_row: dimension.div_ceil(LANE),
             code_stride: dimension.next_multiple_of(CODE_ALIGN),
             rows: Vec::new(),
+            slot_timestamps: Vec::new(),
             chunks: Vec::new(),
             ids: HashMap::new(),
             users: BTreeMap::new(),
@@ -420,6 +437,7 @@ impl CoreStore {
             self.chunks.push(Chunk {
                 vectors: Vec::with_capacity(rows * self.lanes_per_row),
                 codes: Vec::with_capacity(rows * self.code_stride),
+                row_codes: Vec::with_capacity(rows * self.code_stride),
                 scales: Vec::with_capacity(rows),
             });
         }
@@ -431,8 +449,20 @@ impl CoreStore {
         for (lane, values) in chunk.vectors[start..].iter_mut().zip(vector.chunks(LANE)) {
             lane.0[..values.len()].copy_from_slice(values);
         }
-        let scale = quantize_into(vector, self.code_stride, &mut chunk.codes);
+        let lane = slot % CHUNK_ROWS % BLOCK_SPAN;
+        if lane == 0 {
+            // A new block is allocated whole; lanes past the last row stay zero.
+            chunk
+                .codes
+                .resize(chunk.codes.len() + int8::BLOCK_ROWS * self.code_stride, 0);
+        }
+        let mut row_codes = Vec::with_capacity(self.code_stride);
+        let scale = quantize_into(vector, self.code_stride, &mut row_codes);
+        let block_start = chunk.codes.len() - int8::BLOCK_ROWS * self.code_stride;
+        int8::scatter_row(&mut chunk.codes[block_start..], lane, &row_codes);
+        chunk.row_codes.extend_from_slice(&row_codes);
         chunk.scales.push(scale);
+        self.slot_timestamps.push(meta.timestamp);
         self.rows.push(meta);
     }
 
@@ -450,15 +480,47 @@ impl CoreStore {
         &self.padded_row(slot)[..self.dimension]
     }
 
-    /// The row's int8 codes (zero-padded to `code_stride`) and their scale.
+    /// The row-major int8 codes of `slot` and its scale.
     fn code_row(&self, slot: u32) -> (&[i8], CodeScale) {
         let chunk = &self.chunks[slot as usize / CHUNK_ROWS];
-        let index = slot as usize % CHUNK_ROWS;
-        let start = index * self.code_stride;
+        let row = slot as usize % CHUNK_ROWS;
+        let start = row * self.code_stride;
         (
-            &chunk.codes[start..start + self.code_stride],
-            chunk.scales[index],
+            &chunk.row_codes[start..start + self.code_stride],
+            chunk.scales[row],
         )
+    }
+
+    /// Hint the CPU to start loading `slot`'s row codes, for sparse scans.
+    #[inline(always)]
+    fn prefetch_code_row(&self, slot: u32) {
+        let chunk = &self.chunks[slot as usize / CHUNK_ROWS];
+        let start = slot as usize % CHUNK_ROWS * self.code_stride;
+        if let Some(row) = chunk.row_codes.get(start..start + self.code_stride) {
+            for line in row.chunks(64) {
+                prefetch(line.as_ptr());
+            }
+        }
+    }
+
+    /// The interleaved int8 code block holding `slot`, and the scales of that block's rows.
+    fn code_block(&self, slot: u32) -> (&[i8], &[CodeScale]) {
+        let chunk = &self.chunks[slot as usize / CHUNK_ROWS];
+        let first = slot as usize % CHUNK_ROWS / BLOCK_SPAN * BLOCK_SPAN;
+        let bytes = int8::BLOCK_ROWS * self.code_stride;
+        let start = first / BLOCK_SPAN * bytes;
+        (
+            &chunk.codes[start..start + bytes],
+            &chunk.scales[first..(first + BLOCK_SPAN).min(chunk.scales.len())],
+        )
+    }
+
+    /// Whether a batched scan should use the interleaved blocks: they compute every lane of each
+    /// touched block, so below two eligible rows in three lanes the row-major codes win. Single
+    /// queries always use the row-major codes, which measured faster at d = 100 and d = 256.
+    fn blocks_dense_enough(&self, slots: &[u32]) -> bool {
+        let blocks = block_runs(slots).count();
+        slots.len() * 3 >= blocks * BLOCK_SPAN * 2
     }
 
     fn view(&self, slot: u32) -> RecordRef<'_> {
@@ -501,6 +563,7 @@ impl CoreStore {
             .map(|chunk| {
                 chunk.vectors.capacity() * std::mem::size_of::<Lane>()
                     + chunk.codes.capacity()
+                    + chunk.row_codes.capacity()
                     + chunk.scales.capacity() * std::mem::size_of::<CodeScale>()
             })
             .sum()
@@ -683,6 +746,12 @@ impl CoreStore {
                         .contains(self.rows[slot as usize].timestamp)
                 })
                 .collect(),
+            // No tombstones: every slot is live, so skip reading row metadata.
+            None if predicate.timestamp == TimestampRange::ALL
+                && self.live_len == self.rows.len() =>
+            {
+                (0..self.rows.len() as u32).collect()
+            }
             None if predicate.timestamp == TimestampRange::ALL => self.scan_live(|_| true),
             None => {
                 let range = self
@@ -695,8 +764,7 @@ impl CoreStore {
                 let mut slots = Vec::new();
                 for slot in range {
                     if slots.len() == probe_limit {
-                        return self
-                            .scan_live(|record| predicate.timestamp.contains(record.timestamp));
+                        return self.scan_timestamps(predicate.timestamp);
                     }
                     slots.push(slot);
                 }
@@ -740,6 +808,26 @@ impl CoreStore {
         self.timestamps.range((Bound::Included(lower), upper))
     }
 
+    /// Slots whose timestamp is in `range`, in slot order. With no tombstones this reads only the
+    /// timestamp column and appends without a branch per row.
+    fn scan_timestamps(&self, range: TimestampRange) -> Vec<u32> {
+        if self.live_len != self.rows.len() {
+            return self.scan_live(|record| range.contains(record.timestamp));
+        }
+        let mut slots = Vec::<u32>::with_capacity(self.slot_timestamps.len());
+        let spare = slots.spare_capacity_mut();
+        let mut kept = 0;
+        for (slot, &timestamp) in self.slot_timestamps.iter().enumerate() {
+            // Write every slot, advance only past kept ones: kept <= slot < capacity.
+            spare[kept].write(slot as u32);
+            kept += usize::from(range.contains(timestamp));
+        }
+        // SAFETY: the first `kept` elements were each written above.
+        unsafe { slots.set_len(kept) };
+        slots.shrink_to_fit();
+        slots
+    }
+
     fn scan_live(&self, keep: impl Fn(&RowMeta) -> bool) -> Vec<u32> {
         self.rows
             .iter()
@@ -760,7 +848,7 @@ impl CoreStore {
         }
         let query = normalize_vector(query.as_ref(), self.dimension)?;
         let slots = self.filter(predicate);
-        self.search_normalized_rows_optimized(&query, predicate, &slots, k)
+        self.scan_rows(&query, predicate, &slots, k, ExactScan::Auto, false)
     }
 
     /// FP64-accumulating reference search used to verify optimized exact routes.
@@ -792,7 +880,162 @@ impl CoreStore {
         }
         let query = normalize_vector(query.as_ref(), self.dimension)?;
         let slots = self.filter(predicate);
-        self.search_normalized_rows_with_scan(&query, predicate, &slots, k, scan)
+        self.scan_rows(&query, predicate, &slots, k, scan, false)
+    }
+
+    /// Exact search for many queries under one predicate, in query order.
+    ///
+    /// Results are identical to calling [`CoreStore::search`] per query. Above a few thousand
+    /// eligible rows the scan runs four queries per pass over each row, so a row's codes are read
+    /// once per four queries instead of once per query, and the rows are split over the scan pool.
+    pub fn search_batch(
+        &self,
+        queries: &[f32],
+        predicate: &Predicate,
+        k: usize,
+    ) -> Result<Vec<SearchOutput>, Error> {
+        if !(1..=64).contains(&k) {
+            return Err(Error::InvalidK(k));
+        }
+        if !queries.len().is_multiple_of(self.dimension) {
+            return Err(Error::DimensionMismatch {
+                expected: self.dimension,
+                actual: queries.len() % self.dimension,
+            });
+        }
+        let normalized = queries
+            .chunks_exact(self.dimension)
+            .map(|query| normalize_vector(query, self.dimension))
+            .collect::<Result<Vec<_>, _>>()?;
+        let slots = self.filter(predicate);
+        if normalized.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some((_, kernel)) = int8_dot_implementation()
+            .filter(|_| self.dimension <= INT8_MAX_DIMENSION && slots.len() >= int8_min_rows())
+        else {
+            // Small scans: one certified single-thread scan per query, queries split over the pool.
+            let parts = pool::threads().min(normalized.len());
+            let per = normalized.len().div_ceil(parts);
+            let mut out = Vec::with_capacity(normalized.len());
+            for part in pool::run(parts, &|part| {
+                let range =
+                    (part * per).min(normalized.len())..((part + 1) * per).min(normalized.len());
+                normalized[range]
+                    .iter()
+                    .map(|query| {
+                        self.scan_rows(query, predicate, &slots, k, ExactScan::Certified, false)
+                    })
+                    .collect::<Vec<_>>()
+            }) {
+                for result in part {
+                    out.push(result?);
+                }
+            }
+            return Ok(out);
+        };
+        let exact_dot = dot_implementation();
+        let dense = self.blocks_dense_enough(&slots);
+        let row_kernel = int8::select_row();
+        struct Prepared {
+            codes: int8::QueryCodes,
+            scale: f64,
+            half_code_l1: f64,
+        }
+        let prepared: Vec<Prepared> = normalized
+            .iter()
+            .map(|query| {
+                let mut codes = Vec::with_capacity(self.code_stride);
+                let scale = quantize_into(query, self.code_stride, &mut codes);
+                let code_l1 = codes.iter().map(|&code| f64::from(code).abs()).sum::<f64>();
+                Prepared {
+                    codes: int8::QueryCodes::new(codes),
+                    scale: f64::from(scale.scale),
+                    half_code_l1: 0.5 * code_l1,
+                }
+            })
+            .collect();
+        let parts = pool::threads().min(slots.len().div_ceil(BLOCK_SPAN)).max(1);
+        let per = slots.len().div_ceil(parts);
+        let scan_part = |part: usize| -> Vec<TopK> {
+            let start = (part * per).min(slots.len());
+            let end = (start + per).min(slots.len());
+            let mut best: Vec<TopK> = (0..prepared.len()).map(|_| TopK::new(k)).collect();
+            // Slots come from `filter` under `&self`, so they need no per-row revalidation.
+            let check = |best: &mut TopK,
+                         query: &Prepared,
+                         normalized: &[f32],
+                         slot: u32,
+                         dot: i32,
+                         row: CodeScale| {
+                let scales = query.scale * f64::from(row.scale);
+                let approximate = scales * f64::from(dot);
+                // Same certified bound as the single-query int8 scan.
+                let bound = (scales * query.half_code_l1 + query.scale * 0.5 * f64::from(row.l1))
+                    * 1.0001
+                    + 1e-7;
+                if best
+                    .cutoff()
+                    .is_none_or(|cutoff| 1.0 - approximate - bound <= f64::from(cutoff) + 1e-6)
+                {
+                    best.offer(
+                        self.rows[slot as usize].id,
+                        (1.0 - exact_dot(normalized, self.row(slot))) as f32,
+                    );
+                }
+            };
+            let part_slots = &slots[start..end];
+            if !dense {
+                // Each row's codes stay in L1 while every query passes over them.
+                for (index, &slot) in part_slots.iter().enumerate() {
+                    if let Some(&ahead) = part_slots.get(index + PREFETCH_ROWS) {
+                        self.prefetch_code_row(ahead);
+                    }
+                    let (row, scale) = self.code_row(slot);
+                    for ((query, best), normalized) in
+                        prepared.iter().zip(&mut best).zip(&normalized)
+                    {
+                        check(
+                            best,
+                            query,
+                            normalized,
+                            slot,
+                            row_kernel(&query.codes, row, scale.sum),
+                            scale,
+                        );
+                    }
+                }
+                return best;
+            }
+            // Each block's codes stay in L1 while every query passes over them.
+            for run in block_runs(part_slots) {
+                let (block, scales) = self.code_block(run[0]);
+                let sums = block_sums(scales);
+                for ((query, best), normalized) in prepared.iter().zip(&mut best).zip(&normalized) {
+                    let dots = kernel(&query.codes, block, &sums);
+                    for &slot in run {
+                        let lane = slot as usize % BLOCK_SPAN;
+                        check(best, query, normalized, slot, dots[lane], scales[lane]);
+                    }
+                }
+            }
+            best
+        };
+        let mut merged: Vec<TopK> = (0..prepared.len()).map(|_| TopK::new(k)).collect();
+        for part in pool::run(parts, &scan_part) {
+            for (target, found) in merged.iter_mut().zip(part) {
+                for hit in found.into_hits() {
+                    target.offer(hit.id, hit.distance);
+                }
+            }
+        }
+        Ok(merged
+            .into_iter()
+            .map(|best| SearchOutput {
+                hits: best.into_hits(),
+                evaluated_rows: slots.len(),
+            })
+            .collect())
     }
 
     /// Exact search over a previously compiled canonical eligibility list.
@@ -890,6 +1133,21 @@ impl CoreStore {
         k: usize,
         scan: ExactScan,
     ) -> Result<SearchOutput, Error> {
+        self.scan_rows(query, predicate, slots, k, scan, true)
+    }
+
+    /// `validate` re-checks every slot against canonical state and the predicate. Slots that
+    /// `filter` just produced under `&self` are valid by construction, so the public search
+    /// routes skip that per-row read of row metadata; caller-supplied plans keep it.
+    fn scan_rows(
+        &self,
+        query: &[f32],
+        predicate: &Predicate,
+        slots: &[u32],
+        k: usize,
+        scan: ExactScan,
+        validate: bool,
+    ) -> Result<SearchOutput, Error> {
         if scan == ExactScan::Legacy {
             return self.search_normalized_rows_legacy(query, predicate, slots, k);
         }
@@ -908,19 +1166,31 @@ impl CoreStore {
         let int8 = int8_dot_implementation()
             .filter(|_| self.dimension <= INT8_MAX_DIMENSION)
             .filter(|_| {
-                scan == ExactScan::Int8 || (scan == ExactScan::Auto && slots.len() >= INT8_MIN_ROWS)
+                scan == ExactScan::Int8
+                    || (scan == ExactScan::Auto && slots.len() >= int8_min_rows())
             })
-            .map(|dot| {
+            .map(|(_, dot)| {
                 let mut codes = Vec::with_capacity(self.code_stride);
                 let scale = quantize_into(query, self.code_stride, &mut codes);
                 let code_l1 = codes.iter().map(|&code| f64::from(code).abs()).sum::<f64>();
-                (dot, codes, f64::from(scale.scale), code_l1)
+                (
+                    dot,
+                    int8::QueryCodes::new(codes),
+                    f64::from(scale.scale),
+                    code_l1,
+                )
             });
+        let row_kernel = int8::select_row();
         let parts = match scan {
             ExactScan::Certified | ExactScan::Int8 | ExactScan::Legacy => 1,
             ExactScan::Parallel => pool::threads(),
-            ExactScan::Auto => (slots.len() * self.dimension / PARALLEL_MIN_WORK_PER_THREAD)
-                .clamp(1, pool::threads()),
+            ExactScan::Auto => (slots.len() * self.dimension
+                / if int8.is_some() {
+                    PARALLEL_MIN_WORK_PER_THREAD_INT8
+                } else {
+                    PARALLEL_MIN_WORK_PER_THREAD
+                })
+            .clamp(1, pool::threads()),
         }
         .min(slots.len().max(1));
         let chunk = slots.len().div_ceil(parts).max(1);
@@ -930,33 +1200,60 @@ impl CoreStore {
             // Seed with the previous chunk's last slot so ascending order is checked across chunks.
             let mut previous = start.checked_sub(1).map(|prior| slots[prior]);
             let mut best = TopK::new(k);
-            for &slot in &slots[start..end] {
-                let row = self.eligible_row(slot, &mut previous, predicate)?;
+            let part_slots = &slots[start..end];
+            if let Some((_, query_codes, query_scale, query_code_l1)) = &int8 {
+                let half_code_l1 = 0.5 * query_code_l1;
+                let half_query_scale = 0.5 * query_scale;
                 // The exact running cutoff only shrinks, so a row whose distance lower bound
                 // exceeds it can never reach the final top k.
-                let cutoff = best.cutoff();
-                let candidate = match &int8 {
-                    Some((dot, query_codes, query_scale, query_code_l1)) => {
-                        let (codes, row_scale) = self.code_row(slot);
-                        let scales = query_scale * f64::from(row_scale.scale);
-                        let approximate = scales * f64::from(dot(query_codes, codes));
-                        // |q.x - approximate| <= sq*sx/2*|cq|_1 + sq/2*|x|_1 (quantize_into),
-                        // padded for f64 rounding; the integer dot itself is exact.
-                        let bound = (scales * 0.5 * query_code_l1
-                            + query_scale * 0.5 * f64::from(row_scale.l1))
-                            * 1.0001
-                            + 1e-7;
-                        cutoff.is_none_or(|cutoff| {
-                            1.0 - approximate - bound <= f64::from(cutoff) + 1e-6
-                        })
+                let consider = |best: &mut TopK, slot: u32, integer_dot: i32, row: CodeScale| {
+                    let scales = query_scale * f64::from(row.scale);
+                    let approximate = scales * f64::from(integer_dot);
+                    // |q.x - approximate| <= sq*sx/2*|cq|_1 + sq/2*|x|_1 (quantize_into),
+                    // padded for f64 rounding; the integer dot itself is exact.
+                    let bound = (scales * half_code_l1 + half_query_scale * f64::from(row.l1))
+                        * 1.0001
+                        + 1e-7;
+                    if best
+                        .cutoff()
+                        .is_none_or(|cutoff| 1.0 - approximate - bound <= f64::from(cutoff) + 1e-6)
+                    {
+                        best.offer(
+                            self.rows[slot as usize].id,
+                            (1.0 - exact_dot(query, self.row(slot))) as f32,
+                        );
                     }
-                    None => cutoff.is_none_or(|cutoff| {
-                        1.0 - approximate_dot(&padded_query, self.padded_row(slot))
-                            <= cutoff + 2.0 * error_bound
-                    }),
                 };
+                for (index, &slot) in part_slots.iter().enumerate() {
+                    if let Some(&ahead) = part_slots.get(index + PREFETCH_ROWS) {
+                        self.prefetch_code_row(ahead);
+                    }
+                    if validate {
+                        self.eligible_row(slot, &mut previous, predicate)?;
+                    }
+                    let (row, scale) = self.code_row(slot);
+                    consider(
+                        &mut best,
+                        slot,
+                        row_kernel(query_codes, row, scale.sum),
+                        scale,
+                    );
+                }
+                return Ok(best);
+            }
+            for &slot in part_slots {
+                if validate {
+                    self.eligible_row(slot, &mut previous, predicate)?;
+                }
+                let candidate = best.cutoff().is_none_or(|cutoff| {
+                    1.0 - approximate_dot(&padded_query, self.padded_row(slot))
+                        <= cutoff + 2.0 * error_bound
+                });
                 if candidate {
-                    best.offer(row.id, (1.0 - exact_dot(query, self.row(slot))) as f32);
+                    best.offer(
+                        self.rows[slot as usize].id,
+                        (1.0 - exact_dot(query, self.row(slot))) as f32,
+                    );
                 }
             }
             Ok(best)
@@ -1127,6 +1424,14 @@ pub enum CpuDistancePath {
     Fp32Avx2FmaCertified,
     /// AVX2 int8 candidate scoring with a conservative bound and FP64 rescoring.
     Int8Avx2Certified,
+    /// AVX-512 VNNI int8 candidate scoring with a conservative bound and FP64 rescoring.
+    Int8Avx512VnniCertified,
+    /// AArch64 NEON int8 candidate scoring with a conservative bound and FP64 rescoring.
+    Int8NeonCertified,
+    /// Portable int8 candidate scoring with a conservative bound and FP64 rescoring.
+    Int8PortableCertified,
+    /// AArch64 NEON float32 candidate scoring with a conservative FP64 boundary verification.
+    Fp32NeonCertified,
 }
 
 /// Exact CPU scan strategy. Every variant returns results identical to the FP64 reference.
@@ -1140,7 +1445,7 @@ pub enum ExactScan {
     /// Certified FP32 split across every scan-pool thread regardless of size.
     Parallel,
     /// Certified int8 first pass (a quarter of the FP32 bytes) with FP64 rescoring, one thread.
-    /// Falls back to the FP64 reference where AVX2 is missing.
+    /// Uses the best int8 kernel for the CPU (AVX-512 VNNI, AVX2, NEON or portable).
     Int8,
     /// Certified FP32, or int8 once E reaches `INT8_MIN_ROWS`, split across the scan pool once
     /// E*D exceeds the measured threshold.
@@ -1151,6 +1456,17 @@ pub enum ExactScan {
 // Auto switches the certified first pass from FP32 to int8 at this many eligible rows.
 // shortcut: midpoint of the probe's loss at E=1k and win at E=10k, re-measure per host if it matters.
 const INT8_MIN_ROWS: usize = 4_096;
+// With AVX-512 VNNI the int8 pass already beat certified FP32 at 2,897 rows and lost at 290
+// (4-vCPU Xeon, D=256), so the switch moves down.
+const INT8_MIN_ROWS_VNNI: usize = 1_024;
+
+/// Eligible rows at which `Auto` switches the certified first pass from FP32 to int8.
+fn int8_min_rows() -> usize {
+    match int8_dot_implementation() {
+        Some((int8::Isa::Avx512Vnni, _)) => INT8_MIN_ROWS_VNNI,
+        _ => INT8_MIN_ROWS,
+    }
+}
 // 127 * 127 * D must fit the i32 accumulator with room to spare.
 const INT8_MAX_DIMENSION: usize = 65_536;
 // The v2 paper's route switched to FP64 accumulation above this many eligible rows.
@@ -1159,8 +1475,13 @@ const LEGACY_CERTIFIED_FP32_MAX_ROWS: usize = 4_096;
 // i5-13420H, waking the whole pool costs about 25 us, and one thread per 2^18 (about 680 rows at
 // D=384) broke even near E=700 and won from E=1,500 (examples/cpu_cliff_bench.rs).
 const PARALLEL_MIN_WORK_PER_THREAD: usize = 1 << 18;
+// The int8 pass does about a quarter of the work per row, so a thread must own more rows before
+// waking it pays. Measured on a 4-vCPU Xeon (AVX-512 VNNI, D=256): splitting 2,897 rows over two
+// threads lost to one thread; 29k rows over three won (examples/exact_bench.rs, results/exact.jsonl).
+const PARALLEL_MIN_WORK_PER_THREAD_INT8: usize = 1 << 21;
+/// Rows whose codes a batch scan keeps hot while every query passes over them.
 /// A timestamp range yielding more than `rows / divisor` slots switches to a sequential scan.
-const RANGE_SCAN_PROBE_DIVISOR: usize = 16;
+const RANGE_SCAN_PROBE_DIVISOR: usize = 32;
 
 /// Report the optimized exact distance implementation selected on this CPU.
 pub fn cpu_distance_path() -> CpuDistancePath {
@@ -1169,8 +1490,19 @@ pub fn cpu_distance_path() -> CpuDistancePath {
 
 /// Report the exact distance implementation `search` selects for this many eligible rows.
 pub fn cpu_distance_path_for_eligible_count(eligible_rows: usize) -> CpuDistancePath {
-    if eligible_rows >= INT8_MIN_ROWS && int8_dot_implementation().is_some() {
-        return CpuDistancePath::Int8Avx2Certified;
+    if eligible_rows >= int8_min_rows()
+        && let Some((isa, _)) = int8_dot_implementation()
+    {
+        return match isa {
+            int8::Isa::Avx512Vnni => CpuDistancePath::Int8Avx512VnniCertified,
+            int8::Isa::Avx2 => CpuDistancePath::Int8Avx2Certified,
+            int8::Isa::Neon => CpuDistancePath::Int8NeonCertified,
+            int8::Isa::Portable => CpuDistancePath::Int8PortableCertified,
+        };
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        return CpuDistancePath::Fp32NeonCertified;
     }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
@@ -1224,43 +1556,47 @@ fn dot_implementation() -> fn(&[f32], &[f32]) -> f64 {
 
 type Fp32Dot = fn(&[f32], &[f32]) -> f32;
 
-type Int8Dot = fn(&[i8], &[i8]) -> i32;
-
-fn int8_dot_implementation() -> Option<Int8Dot> {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    if std::is_x86_feature_detected!("avx2") {
-        // SAFETY: selected only after runtime AVX2 detection; callers pass equal-length rows
-        // padded to whole 16-byte blocks.
-        return Some(|left, right| unsafe { dot_i8_avx2(left, right) });
+/// The int8 first-pass kernel for this CPU. Every target has one; the portable kernel is plain
+/// integer arithmetic the compiler vectorizes for the target's SIMD baseline.
+#[inline(always)]
+fn prefetch(pointer: *const i8) {
+    #[cfg(target_arch = "x86_64")]
+    #[allow(unused_unsafe)]
+    // SAFETY: a prefetch is only a hint; it never faults, even on an invalid address.
+    unsafe {
+        std::arch::x86_64::_mm_prefetch::<{ std::arch::x86_64::_MM_HINT_T0 }>(pointer);
     }
-    None
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = pointer;
 }
 
-/// Exact integer dot of int8 rows whose length is a multiple of 16.
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-#[target_feature(enable = "avx2")]
-unsafe fn dot_i8_avx2(left: &[i8], right: &[i8]) -> i32 {
-    #[cfg(target_arch = "x86")]
-    use std::arch::x86::*;
-    #[cfg(target_arch = "x86_64")]
-    use std::arch::x86_64::*;
-    debug_assert_eq!(left.len(), right.len());
-    debug_assert_eq!(left.len() % CODE_ALIGN, 0);
-    let mut sum = _mm256_setzero_si256();
-    for offset in (0..left.len()).step_by(CODE_ALIGN) {
-        // SAFETY: offset + 16 <= len for both rows, and unaligned loads are allowed.
-        let (a, b) = unsafe {
-            (
-                _mm256_cvtepi8_epi16(_mm_loadu_si128(left.as_ptr().add(offset).cast())),
-                _mm256_cvtepi8_epi16(_mm_loadu_si128(right.as_ptr().add(offset).cast())),
-            )
-        };
-        sum = _mm256_add_epi32(sum, _mm256_madd_epi16(a, b));
+/// Rows ahead a sparse int8 scan prefetches.
+const PREFETCH_ROWS: usize = 8;
+
+fn int8_dot_implementation() -> Option<(int8::Isa, int8::BlockKernel)> {
+    Some(int8::select())
+}
+
+/// Rows per code block as slots see it: a whole kernel block, or the whole chunk when a chunk is
+/// smaller (only under test). Both are powers of two, so blocks never straddle chunks.
+const BLOCK_SPAN: usize = if CHUNK_ROWS < int8::BLOCK_ROWS {
+    CHUNK_ROWS
+} else {
+    int8::BLOCK_ROWS
+};
+
+/// Split ascending slots into runs that share one code block.
+fn block_runs(slots: &[u32]) -> impl Iterator<Item = &[u32]> {
+    slots.chunk_by(|a, b| *a as usize / BLOCK_SPAN == *b as usize / BLOCK_SPAN)
+}
+
+/// Row code sums of one block, zero for lanes past the block's last row.
+fn block_sums(scales: &[CodeScale]) -> [i32; int8::BLOCK_ROWS] {
+    let mut sums = [0; int8::BLOCK_ROWS];
+    for (sum, scale) in sums.iter_mut().zip(scales) {
+        *sum = scale.sum;
     }
-    let mut lanes = [0i32; 8];
-    // SAFETY: lanes has room for all eight i32 values and unaligned stores are allowed.
-    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr().cast(), sum) };
-    lanes.iter().sum()
+    sums
 }
 
 fn fp32_dot_implementation() -> Option<Fp32Dot> {
@@ -1274,7 +1610,58 @@ fn fp32_dot_implementation() -> Option<Fp32Dot> {
         // SAFETY: selected only after runtime AVX2 detection.
         return Some(|left, right| unsafe { dot_f32_avx2(left, right) });
     }
+    #[cfg(target_arch = "aarch64")]
+    if cpu_distance_path() == CpuDistancePath::Fp32NeonCertified {
+        // SAFETY: NEON is part of the AArch64 baseline.
+        return Some(|left, right| unsafe { dot_f32_neon(left, right) });
+    }
     None
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn dot_f32_neon(left: &[f32], right: &[f32]) -> f32 {
+    use std::arch::aarch64::*;
+    debug_assert_eq!(left.len(), right.len());
+    // SAFETY: every load reads four floats inside both slices.
+    unsafe {
+        let (mut s0, mut s1, mut s2, mut s3) = (
+            vdupq_n_f32(0.0),
+            vdupq_n_f32(0.0),
+            vdupq_n_f32(0.0),
+            vdupq_n_f32(0.0),
+        );
+        let wide = left.len() / 16 * 16;
+        let (a, b) = (left.as_ptr(), right.as_ptr());
+        for offset in (0..wide).step_by(16) {
+            s0 = vfmaq_f32(s0, vld1q_f32(a.add(offset)), vld1q_f32(b.add(offset)));
+            s1 = vfmaq_f32(
+                s1,
+                vld1q_f32(a.add(offset + 4)),
+                vld1q_f32(b.add(offset + 4)),
+            );
+            s2 = vfmaq_f32(
+                s2,
+                vld1q_f32(a.add(offset + 8)),
+                vld1q_f32(b.add(offset + 8)),
+            );
+            s3 = vfmaq_f32(
+                s3,
+                vld1q_f32(a.add(offset + 12)),
+                vld1q_f32(b.add(offset + 12)),
+            );
+        }
+        let end = left.len() / 4 * 4;
+        for offset in (wide..end).step_by(4) {
+            s0 = vfmaq_f32(s0, vld1q_f32(a.add(offset)), vld1q_f32(b.add(offset)));
+        }
+        vaddvq_f32(vaddq_f32(vaddq_f32(s0, s1), vaddq_f32(s2, s3)))
+            + left[end..]
+                .iter()
+                .zip(&right[end..])
+                .map(|(&x, &y)| x * y)
+                .sum::<f32>()
+    }
 }
 
 /// Conservative absolute error bound for a float32 dot of unit-normalized inputs.
@@ -1886,14 +2273,125 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "timing probe, not a correctness test"]
+    fn scan_cost_breakdown_probe() {
+        // Release-only probe: cargo test --release -p qenlo-core scan_cost -- --ignored --nocapture
+        let dimension: usize = std::env::var("PROBE_DIM").map_or(100, |v| v.parse().unwrap());
+        let rows: usize = std::env::var("PROBE_ROWS").map_or(1_000_000, |v| v.parse().unwrap());
+        let mut store = CoreStore::new(dimension).unwrap();
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f32 / (1u64 << 53) as f32 - 0.5
+        };
+        for id in 0..rows as u64 {
+            let vector: Vec<f32> = (0..dimension).map(|_| next()).collect();
+            store.add(id, id % 1000, id as i64, &vector).unwrap();
+        }
+        let query: Vec<f32> = (0..dimension).map(|_| next()).collect();
+        let time = |label: &str, f: &mut dyn FnMut() -> usize| {
+            let t = std::time::Instant::now();
+            let mut sink = 0;
+            for _ in 0..20 {
+                sink += f();
+            }
+            println!(
+                "{label}: {:.3} ms ({sink})",
+                t.elapsed().as_secs_f64() * 1e3 / 20.0
+            );
+        };
+        time("filter ALL", &mut || store.filter(&Predicate::ALL).len());
+        let slots = store.filter(&Predicate::ALL);
+        let normalized = normalize_vector(&query, dimension).unwrap();
+        let mut codes = Vec::new();
+        quantize_into(&normalized, store.code_stride, &mut codes);
+        let codes = int8::QueryCodes::new(codes);
+        let (_, kernel) = int8::select();
+        time("block kernel only, all rows", &mut || {
+            let mut acc = 0i64;
+            for run in block_runs(&slots) {
+                let (block, scales) = store.code_block(run[0]);
+                let dots = kernel(&codes, block, &block_sums(scales));
+                acc += i64::from(dots[0]);
+            }
+            acc as usize
+        });
+        time("search Int8 (1 thread)", &mut || {
+            store
+                .search_with_scan(&query, &Predicate::ALL, 10, ExactScan::Int8)
+                .unwrap()
+                .hits
+                .len()
+        });
+        time("search Auto", &mut || {
+            store
+                .search(&query, &Predicate::ALL, 10)
+                .unwrap()
+                .hits
+                .len()
+        });
+    }
+
+    #[test]
+    fn batch_search_matches_single_queries() {
+        let dimension = 37;
+        let mut store = CoreStore::new(dimension).unwrap();
+        let mut state = 0x9e37_79b9_u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f32 / (1u64 << 53) as f32 - 0.5
+        };
+        for id in 0..(INT8_MIN_ROWS as u64 + 777) {
+            let vector: Vec<f32> = (0..dimension).map(|_| next()).collect();
+            store.add(id, id % 7, id as i64, &vector).unwrap();
+        }
+        let queries: Vec<f32> = (0..(13 * dimension)).map(|_| next()).collect();
+        for predicate in [
+            Predicate::ALL,
+            Predicate::new(None, TimestampRange::new(Some(100), Some(4_500))),
+            Predicate::new(Some(3), TimestampRange::ALL),
+        ] {
+            for k in [1, 10, 64] {
+                let batch = store.search_batch(&queries, &predicate, k).unwrap();
+                assert_eq!(batch.len(), 13);
+                for (query, got) in queries.chunks_exact(dimension).zip(&batch) {
+                    let want = store.search_reference(query, &predicate, k).unwrap();
+                    assert_eq!(got.hits, want.hits);
+                }
+            }
+        }
+        assert!(
+            store
+                .search_batch(&queries[..5], &Predicate::ALL, 10)
+                .is_err()
+        );
+        assert!(
+            store
+                .search_batch(&[], &Predicate::ALL, 10)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn cpu_distance_route_switches_to_int8_at_its_threshold() {
         assert_eq!(
-            cpu_distance_path_for_eligible_count(INT8_MIN_ROWS - 1),
+            cpu_distance_path_for_eligible_count(int8_min_rows() - 1),
             cpu_distance_path()
         );
-        let large = cpu_distance_path_for_eligible_count(INT8_MIN_ROWS);
+        let large = cpu_distance_path_for_eligible_count(int8_min_rows());
         if int8_dot_implementation().is_some() {
-            assert_eq!(large, CpuDistancePath::Int8Avx2Certified);
+            assert!(matches!(
+                large,
+                CpuDistancePath::Int8Avx2Certified
+                    | CpuDistancePath::Int8Avx512VnniCertified
+                    | CpuDistancePath::Int8NeonCertified
+                    | CpuDistancePath::Int8PortableCertified
+            ));
         } else {
             assert_eq!(large, cpu_distance_path());
         }
