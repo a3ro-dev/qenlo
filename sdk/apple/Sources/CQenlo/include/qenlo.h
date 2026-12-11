@@ -18,6 +18,7 @@ enum {
 };
 QenloCollection *qenlo_collection_new(size_t dimension);
 QenloCollection *qenlo_collection_new_configured(size_t dimension, uint32_t backend, uint32_t gpu_filter_mode, uint64_t gpu_allocation_budget_bytes);
+/* max_load_bytes is a canonical-memory admission budget in bytes; 0 keeps the 512 MiB default. */
 QenloCollection *qenlo_collection_new_with_budget(size_t dimension, uint32_t backend, uint32_t gpu_filter_mode, uint64_t gpu_allocation_budget_bytes, uint64_t max_load_bytes);
 QenloCollection *qenlo_collection_create(const char *path, size_t dimension);
 QenloCollection *qenlo_collection_create_configured(const char *path, size_t dimension, uint32_t backend, uint32_t gpu_filter_mode, uint64_t gpu_allocation_budget_bytes);
