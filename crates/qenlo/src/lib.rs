@@ -1517,7 +1517,8 @@ impl CollectionState {
                     Mutation::Delete(id) => CoreMutation::Delete(*id),
                 })
                 .collect::<Vec<_>>();
-            self.store.validate_batch(&core_mutations)?;
+            // Validated, normalized and quantized once; applied after the write-ahead log below.
+            let prepared = self.store.prepare(&core_mutations)?;
             let added = core_mutations
                 .iter()
                 .filter(|mutation| matches!(mutation, CoreMutation::Add { .. }))
@@ -1552,7 +1553,7 @@ impl CollectionState {
                 Measurement::unavailable("in-memory collection")
             };
             let previous_generation = self.store.generation();
-            self.store.apply_batch(&core_mutations)?;
+            self.store.apply_prepared(prepared)?;
             if self.path.is_some() {
                 self.durable_generation = Some(self.store.generation());
             }

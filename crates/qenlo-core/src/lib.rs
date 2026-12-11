@@ -162,7 +162,7 @@ struct Chunk {
 }
 
 /// Per-row int8 scale and an upward-rounded L1 norm of the canonical row, for the error bound.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct CodeScale {
     scale: f32,
     l1: f32,
@@ -179,10 +179,15 @@ fn quantize_into(vector: &[f32], stride: usize, codes: &mut Vec<i8>) -> CodeScal
     // Unit vectors have a component of at least 1/sqrt(D), so the scale is positive and
     // |value / scale| <= 127 * (1 + 2^-24), which rounds to 127 at most.
     let scale = maximum / 127.0;
+    // Round to nearest (ties to even) by the 1.5 * 2^52 trick: |value / scale| <= 127 here, and
+    // this compiles to vector adds where `f64::round` is a scalar libm call per component. Any
+    // nearest rounding keeps |value - code * scale| <= scale / 2, which the int8 bound assumes.
+    const ROUND: f64 = 6_755_399_441_055_744.0;
+    let divisor = f64::from(scale);
     codes.extend(
         vector
             .iter()
-            .map(|&value| (f64::from(value) / f64::from(scale)).round() as i8),
+            .map(|&value| ((f64::from(value) / divisor + ROUND) - ROUND) as i8),
     );
     codes.resize(codes.len() + stride - vector.len(), 0);
     let l1 = vector
@@ -297,6 +302,7 @@ pub enum Error {
     InvalidEligibleRow(u32),
     CapacityExceeded,
     GenerationExhausted,
+    StalePreparedBatch,
 }
 
 impl fmt::Display for Error {
@@ -321,6 +327,9 @@ impl fmt::Display for Error {
             }
             Self::CapacityExceeded => write!(f, "record count exceeds u32 row-slot capacity"),
             Self::GenerationExhausted => write!(f, "store generation is exhausted"),
+            Self::StalePreparedBatch => {
+                write!(f, "the store changed after this batch was prepared")
+            }
         }
     }
 }
@@ -428,6 +437,16 @@ impl CoreStore {
     }
 
     fn push_row(&mut self, meta: RowMeta, vector: &[f32]) {
+        self.push_row_prepared(meta, vector, None);
+    }
+
+    /// `prepared` carries codes and scale already computed by `quantize_into` for this vector.
+    fn push_row_prepared(
+        &mut self,
+        meta: RowMeta,
+        vector: &[f32],
+        prepared: Option<(&[i8], CodeScale)>,
+    ) {
         debug_assert_eq!(vector.len(), self.dimension);
         let slot = self.rows.len();
         if slot.is_multiple_of(CHUNK_ROWS) {
@@ -456,11 +475,20 @@ impl CoreStore {
                 .codes
                 .resize(chunk.codes.len() + int8::BLOCK_ROWS * self.code_stride, 0);
         }
-        let mut row_codes = Vec::with_capacity(self.code_stride);
-        let scale = quantize_into(vector, self.code_stride, &mut row_codes);
+        let code_start = chunk.row_codes.len();
+        let scale = match prepared {
+            Some((codes, scale)) => {
+                chunk.row_codes.extend_from_slice(codes);
+                scale
+            }
+            None => quantize_into(vector, self.code_stride, &mut chunk.row_codes),
+        };
         let block_start = chunk.codes.len() - int8::BLOCK_ROWS * self.code_stride;
-        int8::scatter_row(&mut chunk.codes[block_start..], lane, &row_codes);
-        chunk.row_codes.extend_from_slice(&row_codes);
+        int8::scatter_row(
+            &mut chunk.codes[block_start..],
+            lane,
+            &chunk.row_codes[code_start..],
+        );
         chunk.scales.push(scale);
         self.slot_timestamps.push(meta.timestamp);
         self.rows.push(meta);
@@ -607,19 +635,31 @@ impl CoreStore {
         timestamp: i64,
         vector: Vec<f32>,
     ) -> Result<u32, Error> {
+        self.add_prepared(id, user_id, timestamp, &vector, None)
+    }
+
+    fn add_prepared(
+        &mut self,
+        id: u64,
+        user_id: u64,
+        timestamp: i64,
+        vector: &[f32],
+        prepared: Option<(&[i8], CodeScale)>,
+    ) -> Result<u32, Error> {
         debug_assert!(!self.ids.contains_key(&id));
         debug_assert_eq!(vector.len(), self.dimension);
         let slot = u32::try_from(self.rows.len()).map_err(|_| Error::CapacityExceeded)?;
         let generation = self.next_generation()?;
 
-        self.push_row(
+        self.push_row_prepared(
             RowMeta {
                 id,
                 user_id,
                 timestamp,
                 live: true,
             },
-            &vector,
+            vector,
+            prepared,
         );
         self.ids.insert(id, slot);
         self.users.entry(user_id).or_default().insert(slot);
@@ -656,18 +696,48 @@ impl CoreStore {
         self.prepare_batch(mutations).map(drop)
     }
 
+    /// Validate and normalize an ordered batch without changing the store, so a caller can do
+    /// other fallible work (a write-ahead log) and then apply it with `apply_prepared`.
+    pub fn prepare(&self, mutations: &[Mutation<'_>]) -> Result<PreparedBatch, Error> {
+        Ok(PreparedBatch {
+            generation: self.generation,
+            mutations: self.prepare_batch(mutations)?,
+        })
+    }
+
+    /// Apply a batch from `prepare`. Fails, changing nothing, if the store changed since.
+    pub fn apply_prepared(&mut self, batch: PreparedBatch) -> Result<(), Error> {
+        if batch.generation != self.generation {
+            return Err(Error::StalePreparedBatch);
+        }
+        self.apply_owned(batch.mutations)
+    }
+
     /// Validate an ordered batch completely before applying any mutation.
     pub fn apply_batch(&mut self, mutations: &[Mutation<'_>]) -> Result<(), Error> {
-        let normalized = self.prepare_batch(mutations)?;
-        for mutation in normalized {
+        let batch = self.prepare_batch(mutations)?;
+        self.apply_owned(batch)
+    }
+
+    fn apply_owned(&mut self, batch: Prepared) -> Result<(), Error> {
+        let (dimension, stride) = (self.dimension, self.code_stride);
+        for mutation in batch.mutations {
             match mutation {
                 OwnedMutation::Add {
                     id,
                     user_id,
                     timestamp,
-                    vector,
+                    row,
                 } => {
-                    self.add_normalized(id, user_id, timestamp, vector)?;
+                    let vector = &batch.vectors[row * dimension..(row + 1) * dimension];
+                    let codes = &batch.codes[row * stride..(row + 1) * stride];
+                    self.add_prepared(
+                        id,
+                        user_id,
+                        timestamp,
+                        vector,
+                        Some((codes, batch.scales[row])),
+                    )?;
                 }
                 OwnedMutation::Delete(id) => self.delete(id)?,
             }
@@ -675,9 +745,10 @@ impl CoreStore {
         Ok(())
     }
 
-    fn prepare_batch(&self, mutations: &[Mutation<'_>]) -> Result<Vec<OwnedMutation>, Error> {
+    fn prepare_batch(&self, mutations: &[Mutation<'_>]) -> Result<Prepared, Error> {
+        let mut batch = Prepared::default();
         if mutations.is_empty() {
-            return Ok(Vec::new());
+            return Ok(batch);
         }
         let mutation_count =
             u64::try_from(mutations.len()).map_err(|_| Error::GenerationExhausted)?;
@@ -686,7 +757,8 @@ impl CoreStore {
             .ok_or(Error::GenerationExhausted)?;
 
         let mut states = HashMap::<u64, bool>::with_capacity(mutations.len());
-        let mut normalized = Vec::with_capacity(mutations.len());
+        let mut adds: Vec<&[f32]> = Vec::new();
+        batch.mutations.reserve(mutations.len());
         let mut next_len = self.rows.len();
         for mutation in mutations {
             match mutation {
@@ -701,12 +773,19 @@ impl CoreStore {
                     }
                     u32::try_from(next_len).map_err(|_| Error::CapacityExceeded)?;
                     next_len = next_len.checked_add(1).ok_or(Error::CapacityExceeded)?;
-                    normalized.push(OwnedMutation::Add {
+                    if vector.len() != self.dimension {
+                        return Err(Error::DimensionMismatch {
+                            expected: self.dimension,
+                            actual: vector.len(),
+                        });
+                    }
+                    batch.mutations.push(OwnedMutation::Add {
                         id: *id,
                         user_id: *user_id,
                         timestamp: *timestamp,
-                        vector: normalize_vector(vector, self.dimension)?,
+                        row: adds.len(),
                     });
+                    adds.push(vector);
                     states.insert(*id, true);
                 }
                 Mutation::Delete(id) => {
@@ -719,13 +798,43 @@ impl CoreStore {
                         Some(false) => return Err(Error::AlreadyDeleted(*id)),
                         Some(true) => {}
                     }
-                    normalized.push(OwnedMutation::Delete(*id));
+                    batch.mutations.push(OwnedMutation::Delete(*id));
                     states.insert(*id, false);
                 }
             }
         }
 
-        Ok(normalized)
+        // Normalize and quantize every added vector into flat buffers, split over the pool for
+        // large batches. Structural checks passed above, so the first bad vector is the error.
+        let (dimension, stride) = (self.dimension, self.code_stride);
+        let parts = if adds.len() >= PARALLEL_PREPARE_MIN_ADDS {
+            pool::threads().min(adds.len())
+        } else {
+            1
+        };
+        let per = adds.len().div_ceil(parts).max(1);
+        let pieces = pool::run(parts, &|part| -> Result<_, Error> {
+            let rows = &adds[(part * per).min(adds.len())..((part + 1) * per).min(adds.len())];
+            let mut vectors = Vec::with_capacity(rows.len() * dimension);
+            let mut codes = Vec::with_capacity(rows.len() * stride);
+            let mut scales = Vec::with_capacity(rows.len());
+            for vector in rows {
+                let start = vectors.len();
+                normalize_into(vector, &mut vectors)?;
+                scales.push(quantize_into(&vectors[start..], stride, &mut codes));
+            }
+            Ok((vectors, codes, scales))
+        });
+        batch.vectors.reserve(adds.len() * dimension);
+        batch.codes.reserve(adds.len() * stride);
+        batch.scales.reserve(adds.len());
+        for piece in pieces {
+            let (vectors, codes, scales) = piece?;
+            batch.vectors.extend_from_slice(&vectors);
+            batch.codes.extend_from_slice(&codes);
+            batch.scales.extend_from_slice(&scales);
+        }
+        Ok(batch)
     }
 
     /// Return matching live row slots in ascending slot order.
@@ -1287,12 +1396,29 @@ impl CoreStore {
     }
 }
 
+/// A validated batch from `CoreStore::prepare`, tied to the store generation it was checked at.
+#[derive(Debug)]
+pub struct PreparedBatch {
+    generation: u64,
+    mutations: Prepared,
+}
+
+/// Mutations in order; added rows point into flat normalized vectors, codes and scales.
+#[derive(Debug, Default)]
+struct Prepared {
+    mutations: Vec<OwnedMutation>,
+    vectors: Vec<f32>,
+    codes: Vec<i8>,
+    scales: Vec<CodeScale>,
+}
+
+#[derive(Debug)]
 enum OwnedMutation {
     Add {
         id: u64,
         user_id: u64,
         timestamp: i64,
-        vector: Vec<f32>,
+        row: usize,
     },
     Delete(u64),
 }
@@ -1425,6 +1551,8 @@ fn int8_min_rows() -> usize {
         _ => INT8_MIN_ROWS,
     }
 }
+// Added vectors in one batch before normalization and quantization are split over the pool.
+const PARALLEL_PREPARE_MIN_ADDS: usize = 4_096;
 // 127 * 127 * D must fit the i32 accumulator with room to spare.
 const INT8_MAX_DIMENSION: usize = 65_536;
 // The v2 paper's route switched to FP64 accumulation above this many eligible rows.
@@ -1936,6 +2064,13 @@ pub fn normalize_vector(vector: &[f32], dimension: usize) -> Result<Vec<f32>, Er
             actual: vector.len(),
         });
     }
+    let mut out = Vec::with_capacity(dimension);
+    normalize_into(vector, &mut out)?;
+    Ok(out)
+}
+
+/// Append `vector / |vector|` (norm in FP64) to `out`; the same arithmetic as `normalize_vector`.
+fn normalize_into(vector: &[f32], out: &mut Vec<f32>) -> Result<(), Error> {
     if vector.iter().any(|value| !value.is_finite()) {
         return Err(Error::NonFiniteVector);
     }
@@ -1947,10 +2082,8 @@ pub fn normalize_vector(vector: &[f32], dimension: usize) -> Result<Vec<f32>, Er
     if !norm.is_finite() || norm == 0.0 {
         return Err(Error::ZeroNormVector);
     }
-    Ok(vector
-        .iter()
-        .map(|value| (*value as f64 / norm) as f32)
-        .collect())
+    out.extend(vector.iter().map(|value| (*value as f64 / norm) as f32));
+    Ok(())
 }
 
 /// Intra-query scan parallelism on a persistent std-only thread pool.
@@ -2167,6 +2300,58 @@ mod tests {
             index_path && scan_path,
             "both materialization paths must be exercised"
         );
+    }
+
+    #[test]
+    fn parallel_batch_ingest_matches_row_by_row_adds() {
+        let (dimension, rows) = (37, PARALLEL_PREPARE_MIN_ADDS + 777);
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 40) as f32 / 16_777_216.0 - 0.5
+        };
+        let data: Vec<f32> = (0..rows * dimension).map(|_| next()).collect();
+        let mut one = CoreStore::new(dimension).unwrap();
+        for row in 0..rows {
+            let vector = &data[row * dimension..(row + 1) * dimension];
+            one.add(row as u64, row as u64 % 7, row as i64, vector)
+                .unwrap();
+        }
+        let batch: Vec<Mutation> = (0..rows)
+            .map(|row| Mutation::Add {
+                id: row as u64,
+                user_id: row as u64 % 7,
+                timestamp: row as i64,
+                vector: &data[row * dimension..(row + 1) * dimension],
+            })
+            .collect();
+        let mut bulk = CoreStore::new(dimension).unwrap();
+        let prepared = bulk.prepare(&batch).unwrap();
+        bulk.apply_prepared(prepared).unwrap();
+        for slot in 0..rows as u32 {
+            assert_eq!(one.row(slot), bulk.row(slot));
+            assert_eq!(one.code_row(slot).0, bulk.code_row(slot).0);
+        }
+        for query in data.chunks_exact(dimension).take(5) {
+            let predicate = Predicate::new(Some(3), TimestampRange::ALL);
+            assert_eq!(
+                one.search(query, &predicate, 10).unwrap(),
+                bulk.search(query, &predicate, 10).unwrap()
+            );
+        }
+        // A batch prepared before another change is refused, not applied.
+        let stale = bulk
+            .prepare(&[Mutation::Add {
+                id: 1 << 40,
+                user_id: 0,
+                timestamp: 0,
+                vector: &data[..dimension],
+            }])
+            .unwrap();
+        bulk.delete(0).unwrap();
+        assert_eq!(bulk.apply_prepared(stale), Err(Error::StalePreparedBatch));
     }
 
     #[test]

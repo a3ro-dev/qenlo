@@ -4,7 +4,7 @@
 //!   1t   one query at a time, scan on one thread (ExactScan::Int8)
 //!   auto one query at a time, Qenlo's default route (may split one scan over all cores)
 //!   tput 4 client threads issuing queries concurrently, each scan single-threaded (QPS)
-use qenlo_core::{CoreStore, ExactScan, Predicate, TimestampRange};
+use qenlo_core::{CoreStore, ExactScan, Mutation, Predicate, TimestampRange};
 use std::time::Instant;
 
 fn rd<T: Copy, const W: usize>(p: &std::path::Path, f: fn([u8; W]) -> T) -> Vec<T> {
@@ -41,15 +41,17 @@ fn main() {
     let user: Vec<i64> = rd(&wl.join("user.i64"), i64::from_le_bytes);
     let t = Instant::now();
     let mut store = CoreStore::new(dim).unwrap();
-    for i in 0..n {
-        store
-            .add(
-                i as u64,
-                user[i] as u64,
-                ts[i],
-                &base[i * dim..(i + 1) * dim],
-            )
-            .unwrap();
+    // Bulk ingest through the batch API, 65,536 rows per atomic batch (others ingest in bulk too).
+    for start in (0..n).step_by(65_536) {
+        let batch: Vec<Mutation> = (start..n.min(start + 65_536))
+            .map(|i| Mutation::Add {
+                id: i as u64,
+                user_id: user[i] as u64,
+                timestamp: ts[i],
+                vector: &base[i * dim..(i + 1) * dim],
+            })
+            .collect();
+        store.apply_batch(&batch).unwrap();
     }
     let ingest = t.elapsed().as_secs_f64();
 
@@ -134,7 +136,11 @@ fn main() {
             if mode == "batch" {
                 // One call with every query: Qenlo's batched exact search (all cores).
                 let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
-                results = out.into_iter().enumerate().map(|(qi, r)| (qi, r.hits)).collect();
+                results = out
+                    .into_iter()
+                    .enumerate()
+                    .map(|(qi, r)| (qi, r.hits))
+                    .collect();
             } else if mode == "tput" {
                 let next = std::sync::atomic::AtomicUsize::new(0);
                 let res: Vec<Vec<(usize, Vec<qenlo_core::SearchHit>)>> = std::thread::scope(|s| {
