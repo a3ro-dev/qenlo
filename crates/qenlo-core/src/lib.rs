@@ -645,7 +645,7 @@ impl CoreStore {
         timestamp: i64,
         vector: &[f32],
         prepared: Option<(&[i8], CodeScale)>,
-        deferred: Option<(&mut Vec<(u64, u32)>, &mut Vec<(i64, u32)>)>,
+        deferred: Option<DeferredIndexes<'_>>,
     ) -> Result<u32, Error> {
         debug_assert!(!self.ids.contains_key(&id));
         debug_assert_eq!(vector.len(), self.dimension);
@@ -1424,6 +1424,9 @@ impl CoreStore {
             .ok_or(Error::GenerationExhausted)
     }
 }
+
+/// ID and timestamp index entries a bulk batch collects to build in one pass.
+type DeferredIndexes<'a> = (&'a mut Vec<(u64, u32)>, &'a mut Vec<(i64, u32)>);
 
 /// A validated batch from `CoreStore::prepare`, tied to the store generation it was checked at.
 #[derive(Debug)]
