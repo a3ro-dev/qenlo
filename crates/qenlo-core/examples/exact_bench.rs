@@ -129,22 +129,19 @@ fn main() {
                 store.search_with_scan(q, &pred, 10, scan).unwrap();
             }
             let (mut lat, mut hits, mut exact) = (Vec::new(), 0usize, 0usize);
+            let mut results: Vec<(usize, Vec<qenlo_core::SearchHit>)> = Vec::with_capacity(nq);
             let t = Instant::now();
             if mode == "batch" {
                 // One call with every query: Qenlo's batched exact search (all cores).
                 let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
-                for (qi, r) in out.iter().enumerate() {
-                    let (a, b) = score(qi, &r.hits);
-                    hits += a;
-                    exact += b as usize;
-                }
+                results = out.into_iter().enumerate().map(|(qi, r)| (qi, r.hits)).collect();
             } else if mode == "tput" {
                 let next = std::sync::atomic::AtomicUsize::new(0);
-                let res: Vec<(usize, usize)> = std::thread::scope(|s| {
+                let res: Vec<Vec<(usize, Vec<qenlo_core::SearchHit>)>> = std::thread::scope(|s| {
                     let hs: Vec<_> = (0..threads)
                         .map(|_| {
                             s.spawn(|| {
-                                let (mut h, mut e) = (0, 0);
+                                let mut mine = Vec::new();
                                 loop {
                                     let qi =
                                         next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -159,31 +156,30 @@ fn main() {
                                             scan,
                                         )
                                         .unwrap();
-                                    let (a, b) = score(qi, &r.hits);
-                                    h += a;
-                                    e += b as usize;
+                                    mine.push((qi, r.hits));
                                 }
-                                (h, e)
+                                mine
                             })
                         })
                         .collect();
                     hs.into_iter().map(|h| h.join().unwrap()).collect()
                 });
-                for (h, e) in res {
-                    hits += h;
-                    exact += e;
-                }
+                results = res.into_iter().flatten().collect();
             } else {
                 for (qi, q) in query.chunks_exact(dim).enumerate() {
                     let s = Instant::now();
                     let r = store.search_with_scan(q, &pred, 10, scan).unwrap();
                     lat.push(s.elapsed().as_secs_f64() * 1e3);
-                    let (a, b) = score(qi, &r.hits);
-                    hits += a;
-                    exact += b as usize;
+                    results.push((qi, r.hits));
                 }
             }
+            // Recall is scored after the clock stops, as the Python harness does for other systems.
             let total = t.elapsed().as_secs_f64();
+            for (qi, h) in &results {
+                let (a, b) = score(*qi, h);
+                hits += a;
+                exact += b as usize;
+            }
             lat.sort_by(f64::total_cmp);
             let p = |f: f64| {
                 if lat.is_empty() {

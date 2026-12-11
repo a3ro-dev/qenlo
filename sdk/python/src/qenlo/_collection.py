@@ -229,7 +229,15 @@ class Collection:
     def _vector(self, vector: Sequence[float]) -> ctypes.Array[ctypes.c_float]:
         if len(vector) != self.dimension:
             raise ValueError(f"expected vector dimension {self.dimension}, got {len(vector)}")
-        return (ctypes.c_float * self.dimension)(*vector)
+        array_type = ctypes.c_float * self.dimension
+        try:
+            view = memoryview(vector)
+        except TypeError:
+            view = None
+        if view is not None and view.format == "f" and view.itemsize == 4 and view.c_contiguous:
+            # A float32 buffer (NumPy, array("f")) is copied in one block instead of per component.
+            return array_type.from_buffer_copy(view)
+        return array_type(*vector)
 
     @staticmethod
     def _check(status: int) -> None:

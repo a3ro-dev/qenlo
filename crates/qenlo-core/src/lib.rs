@@ -741,10 +741,11 @@ impl CoreStore {
                 .into_iter()
                 .flatten()
                 .copied()
+                // The dense timestamp column is 8 bytes a row; RowMeta is a full cache line apart.
                 .filter(|&slot| {
                     predicate
                         .timestamp
-                        .contains(self.rows[slot as usize].timestamp)
+                        .contains(self.slot_timestamps[slot as usize])
                 })
                 .collect(),
             // No tombstones: every slot is live, so skip reading row metadata.
