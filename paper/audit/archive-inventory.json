@@ -18,7 +18,7 @@
   },
   "summary": {
     "file_count": 5543,
-    "bytes": 2567164430,
+    "bytes": 2567165844,
     "cohort_file_counts": {
       "a6000_provider_approximate": 41,
       "a6000_strict_gate": 32,
@@ -44,7 +44,7 @@
       "a6000_synthetic": 397657,
       "android_device_lab": 3407,
       "benchmark_results_mirrors": 10301318,
-      "benchmarks": 398574,
+      "benchmarks": 399988,
       "eligibility_ablation": 15276350,
       "gpu_tuning": 80090,
       "historical_processed": 2766064,
@@ -4792,30 +4792,30 @@
     },
     {
       "path": "benchmarks/exact-filtered/exact_others.py",
-      "size_bytes": 17549,
+      "size_bytes": 18000,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "f5d50f7609f4f5feb5b808452a3af9d88f5ac8c66e009a7f12d5dd8d0af10883",
+      "sha256": "bd220cde07c76728d0c758ff151f6b7873f75bcdf7a289a420c0cae275b99652",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
     },
     {
       "path": "benchmarks/exact-filtered/exact_prep.py",
-      "size_bytes": 2156,
+      "size_bytes": 2564,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "8344e905c99932cc235af364443375c4ab09cbd1046eec4c49d8b7761fbf7d7c",
+      "sha256": "375faca6a1c4acb2cb1584c7248c0692fbed272d7677221bda63addf8e4d9984",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
     },
     {
       "path": "benchmarks/exact-filtered/final_table.py",
-      "size_bytes": 2421,
+      "size_bytes": 2879,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "b38a351bb64888369ac7afaad61881807c09d1f99de654abff0ed12bfeae5be0",
+      "sha256": "c5463dedc6624b5473a8fc339a948036f70e02dadae45edf3b6511b542c1de5f",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
@@ -4832,10 +4832,10 @@
     },
     {
       "path": "benchmarks/exact-filtered/run_exact.sh",
-      "size_bytes": 1364,
+      "size_bytes": 1461,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "3571fe2c7171e0080a3553e820b01bd2c082a79d80151c09f6c43cf3cff8d235",
+      "sha256": "e3c92aad01f8ec33ba9573b77f1015edfbdc9b96d1324b7a0980deea33c589e3",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null

@@ -211,7 +211,10 @@ class Collection:
         )
         if max_load_bytes is None:
             return cls(LIB.qenlo_collection_new_configured(*values), dimension)
-        if not isinstance(max_load_bytes, int) or max_load_bytes <= 0:
+        if isinstance(max_load_bytes, bool) or not isinstance(max_load_bytes, int):
+            raise ValueError("max_load_bytes must be a positive int")
+        _validate_u64(max_load_bytes, "max_load_bytes")
+        if max_load_bytes == 0:
             raise ValueError("max_load_bytes must be a positive int")
         return cls(LIB.qenlo_collection_new_with_budget(*values, max_load_bytes), dimension)
 
@@ -306,7 +309,16 @@ class Collection:
             view = memoryview(cast(Any, vector))
         except TypeError:
             view = None
-        if view is not None and view.format == "f" and view.itemsize == 4 and view.c_contiguous:
+        if view is not None and view.ndim != 1:
+            # len() of a (dimension, dimension) matrix equals dimension; never take its first row.
+            raise ValueError(f"expected a one-dimensional vector, got {view.ndim} dimensions")
+        if (
+            view is not None
+            and view.format == "f"
+            and view.itemsize == 4
+            and view.c_contiguous
+            and view.nbytes == ctypes.sizeof(array_type)
+        ):
             # A float32 buffer (NumPy, array("f")) is copied in one block instead of per component.
             return array_type.from_buffer_copy(view)
         return array_type(*vector)

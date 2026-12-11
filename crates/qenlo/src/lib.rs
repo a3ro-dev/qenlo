@@ -2608,7 +2608,7 @@ mod tests {
             let path = temp_dir("options");
             let config = CollectionConfig::cpu_exact(2);
             let options = StorageOptions {
-                // One 2D row (616 admitted bytes) fits; two rows do not.
+                // One 2D row (628 admitted bytes) fits; two rows do not.
                 max_load_bytes: 700,
             };
             let collection = Collection::create_with_options(&path, config.clone(), options)
@@ -2642,7 +2642,7 @@ mod tests {
             let collection = Collection::new_with_options(
                 CollectionConfig::cpu_exact(2),
                 StorageOptions {
-                    // One 2D row (616 admitted bytes) fits; two rows do not.
+                    // One 2D row (628 admitted bytes) fits; two rows do not.
                     max_load_bytes: 700,
                 },
             )

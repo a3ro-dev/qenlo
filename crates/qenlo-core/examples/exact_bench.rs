@@ -90,9 +90,25 @@ fn main() {
                 .map(|&v| f64::from(v) * f64::from(v))
                 .sum::<f64>()
                 .sqrt();
+            // A hit counts only when it satisfies the scenario's filter and is not repeated, so a
+            // broken filter cannot score wrong-user or out-of-range rows at the right distance.
+            let mut seen = std::collections::HashSet::new();
+            let valid: Vec<bool> = hits
+                .iter()
+                .map(|h| {
+                    let i = h.id as usize;
+                    i < n
+                        && (u < 0 || user[i] == u)
+                        && (lo..hi).contains(&ts[i])
+                        && seen.insert(h.id)
+                })
+                .collect();
             let id_hits = hits
                 .iter()
+                .zip(&valid)
                 .take(kk)
+                .filter(|&(_, &ok)| ok)
+                .map(|(h, _)| h)
                 .filter(|h| {
                     let r = &base[h.id as usize * dim..(h.id as usize + 1) * dim];
                     let rn = r
@@ -111,6 +127,7 @@ fn main() {
             let _ = truth;
             // exact = same distances as the fp64 truth, position by position (ties may swap ids)
             let exact = hits.len() == 10.min(eligible as usize)
+                && valid.iter().all(|&ok| ok)
                 && hits
                     .iter()
                     .enumerate()

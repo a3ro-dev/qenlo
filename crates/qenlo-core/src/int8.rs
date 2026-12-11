@@ -346,9 +346,72 @@ unsafe fn row_neon(query: &[i8], row: &[i8]) -> i32 {
 mod tests {
     use super::*;
 
+    /// Every row kernel this CPU can run, plus the dispatcher's pick, so a kernel the selector
+    /// passes over on this host (AVX2 under VNNI) is still checked.
+    fn row_kernels() -> Vec<(&'static str, RowKernel)> {
+        let mut out: Vec<(&'static str, RowKernel)> =
+            vec![("portable", |q, row, _| row_portable(&q.signed, row))];
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx512f")
+            && std::is_x86_feature_detected!("avx512bw")
+            && std::is_x86_feature_detected!("avx512vl")
+            && std::is_x86_feature_detected!("avx512vnni")
+        {
+            // SAFETY: every feature the kernel enables was detected above.
+            out.push(("avx512-vnni", |q, row, sum| unsafe {
+                row_avx512_vnni(&q.biased, row, sum)
+            }));
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        if std::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 was detected above.
+            out.push(("avx2", |q, row, _| unsafe { row_avx2(&q.signed, row) }));
+        }
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: NEON is part of the AArch64 baseline.
+        out.push(("neon", |q, row, _| unsafe { row_neon(&q.signed, row) }));
+        out.push(("selected", select_row()));
+        out
+    }
+
+    /// Every block kernel this CPU can run, plus the dispatcher's pick.
+    fn block_kernels() -> Vec<(&'static str, BlockKernel)> {
+        let mut out: Vec<(&'static str, BlockKernel)> =
+            vec![("portable", |q, block, _| block_portable(&q.signed, block))];
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx512f")
+            && std::is_x86_feature_detected!("avx512bw")
+            && std::is_x86_feature_detected!("avx512vnni")
+        {
+            // SAFETY: every feature the kernel enables was detected above.
+            out.push(("avx512-vnni", |q, block, sums| unsafe {
+                block_avx512_vnni(&q.biased, block, sums)
+            }));
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        if std::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 was detected above.
+            out.push(("avx2", |q, block, _| unsafe {
+                block_avx2(&q.signed, block)
+            }));
+        }
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: NEON is part of the AArch64 baseline.
+        out.push(("neon", |q, block, _| unsafe {
+            block_neon(&q.signed, block)
+        }));
+        out.push(("selected", select().1));
+        out
+    }
+
     #[test]
     fn every_row_kernel_matches_the_portable_dot() {
-        let kernel = select_row();
+        for (name, kernel) in row_kernels() {
+            check_row_kernel(name, kernel);
+        }
+    }
+
+    fn check_row_kernel(name: &str, kernel: RowKernel) {
         for stride in [16usize, 20, 48, 64, 100, 112, 128, 256, 784, 960] {
             let mut state = 7u32 + stride as u32;
             let mut next = || {
@@ -362,14 +425,19 @@ mod tests {
             assert_eq!(
                 kernel(&codes, &row, sum),
                 row_portable(&query, &row),
-                "stride {stride}"
+                "{name} stride {stride}"
             );
         }
     }
 
     #[test]
     fn every_kernel_matches_the_row_dot() {
-        let (_, kernel) = select();
+        for (name, kernel) in block_kernels() {
+            check_block_kernel(name, kernel);
+        }
+    }
+
+    fn check_block_kernel(name: &str, kernel: BlockKernel) {
         for stride in [16usize, 48, 64, 112, 128, 256, 784, 960] {
             for seed in 0..3u32 {
                 let make = |i: usize, salt: u32| {
@@ -389,14 +457,18 @@ mod tests {
                     sums[lane] = row.iter().map(|&c| i32::from(c)).sum();
                 }
                 let got = kernel(&QueryCodes::new(query.clone()), &block, &sums);
-                assert_eq!(got, block_portable(&query, &block), "stride {stride}");
+                assert_eq!(
+                    got,
+                    block_portable(&query, &block),
+                    "{name} stride {stride}"
+                );
                 for (lane, row) in rows.iter().enumerate() {
                     let want: i32 = query
                         .iter()
                         .zip(row)
                         .map(|(&a, &b)| i32::from(a) * i32::from(b))
                         .sum();
-                    assert_eq!(got[lane], want, "stride {stride} lane {lane}");
+                    assert_eq!(got[lane], want, "{name} stride {stride} lane {lane}");
                 }
             }
         }

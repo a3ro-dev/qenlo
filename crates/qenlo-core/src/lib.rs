@@ -194,7 +194,13 @@ fn quantize_into(vector: &[f32], stride: usize, codes: &mut Vec<i8>) -> CodeScal
         .map(|&value| f64::from(value).abs())
         .sum::<f64>();
     let tail = codes.len() - stride;
-    let sum = codes[tail..].iter().map(|&code| i32::from(code)).sum();
+    // Only int8 kernels read the sum, and they never run above INT8_MAX_DIMENSION, where the sum
+    // could overflow i32.
+    let sum = if vector.len() <= INT8_MAX_DIMENSION {
+        codes[tail..].iter().map(|&code| i32::from(code)).sum()
+    } else {
+        0
+    };
     CodeScale {
         scale,
         l1: (l1 as f32).next_up(),
@@ -327,7 +333,10 @@ impl fmt::Display for Error {
             Self::CapacityExceeded => write!(f, "record count exceeds u32 row-slot capacity"),
             Self::GenerationExhausted => write!(f, "store generation is exhausted"),
             Self::StalePreparedBatch => {
-                write!(f, "the store changed after this batch was prepared")
+                write!(
+                    f,
+                    "the store changed after this batch was prepared, or it was prepared on another store"
+                )
             }
         }
     }
@@ -356,6 +365,25 @@ pub struct CoreStore {
     timestamps: BTreeSet<(i64, u32)>,
     live_len: usize,
     generation: u64,
+    identity: StoreIdentity,
+}
+
+/// Names one writable store, so a batch prepared on one store cannot be applied to another that
+/// happens to sit at the same generation. A clone is independently writable, so it gets a new one.
+#[derive(Debug)]
+struct StoreIdentity(u64);
+
+impl StoreIdentity {
+    fn fresh() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+impl Clone for StoreIdentity {
+    fn clone(&self) -> Self {
+        Self::fresh()
+    }
 }
 
 impl CoreStore {
@@ -375,6 +403,7 @@ impl CoreStore {
             timestamps: BTreeSet::new(),
             live_len: 0,
             generation: 0,
+            identity: StoreIdentity::fresh(),
         })
     }
 
@@ -521,7 +550,10 @@ impl CoreStore {
     /// Hint the CPU to start loading `slot`'s row codes, for sparse scans.
     #[inline(always)]
     fn prefetch_code_row(&self, slot: u32) {
-        let chunk = &self.chunks[slot as usize / CHUNK_ROWS];
+        // The slot is caller-supplied and not yet validated: an invalid one just skips the hint.
+        let Some(chunk) = self.chunks.get(slot as usize / CHUNK_ROWS) else {
+            return;
+        };
         let start = slot as usize % CHUNK_ROWS * self.code_stride;
         if let Some(row) = chunk.row_codes.get(start..start + self.code_stride) {
             for line in row.chunks(64) {
@@ -708,14 +740,16 @@ impl CoreStore {
     /// other fallible work (a write-ahead log) and then apply it with `apply_prepared`.
     pub fn prepare(&self, mutations: &[Mutation<'_>]) -> Result<PreparedBatch, Error> {
         Ok(PreparedBatch {
+            store: self.identity.0,
             generation: self.generation,
             mutations: self.prepare_batch(mutations)?,
         })
     }
 
-    /// Apply a batch from `prepare`. Fails, changing nothing, if the store changed since.
+    /// Apply a batch from `prepare`. Fails, changing nothing, if the store changed since or the
+    /// batch was prepared on another store.
     pub fn apply_prepared(&mut self, batch: PreparedBatch) -> Result<(), Error> {
-        if batch.generation != self.generation {
+        if batch.store != self.identity.0 || batch.generation != self.generation {
             return Err(Error::StalePreparedBatch);
         }
         self.apply_owned(batch.mutations)
@@ -889,7 +923,7 @@ impl CoreStore {
             None if predicate.timestamp == TimestampRange::ALL
                 && self.live_len == self.rows.len() =>
             {
-                (0..self.rows.len() as u32).collect()
+                (0..self.rows.len()).map(|slot| slot as u32).collect()
             }
             None if predicate.timestamp == TimestampRange::ALL => self.scan_live(|_| true),
             None => {
@@ -1046,10 +1080,10 @@ impl CoreStore {
             .chunks_exact(self.dimension)
             .map(|query| normalize_vector(query, self.dimension))
             .collect::<Result<Vec<_>, _>>()?;
-        let slots = self.filter(predicate);
         if normalized.is_empty() {
             return Ok(Vec::new());
         }
+        let slots = self.filter(predicate);
         let Some((_, kernel)) = int8_dot_implementation()
             .filter(|_| self.dimension <= INT8_MAX_DIMENSION && slots.len() >= int8_min_rows())
         else {
@@ -1274,18 +1308,9 @@ impl CoreStore {
         if scan == ExactScan::Legacy {
             return self.search_normalized_rows_legacy(query, predicate, slots, k);
         }
-        let (Some(approximate_dot), Some(error_bound)) = (
-            fp32_dot_implementation(),
-            fp32_dot_error_bound(self.dimension),
-        ) else {
-            return self.search_normalized_rows_reference(query, predicate, slots, k);
-        };
-        // Pad the query like the stored rows so the FP32 pass runs whole lanes with no tail.
-        let mut padded_query = vec![0.0; self.lanes_per_row * LANE];
-        padded_query[..self.dimension].copy_from_slice(query);
-        let exact_dot = dot_implementation();
         // The int8 pass reads a quarter of the bytes; it loses below a few thousand rows, where
-        // quantizing the query costs more than the rows it saves (sq8-certified probe).
+        // quantizing the query costs more than the rows it saves (sq8-certified probe). It needs
+        // no FP32 kernel, so it is chosen first; FP64 is the fallback when neither screen exists.
         let int8 = int8_dot_implementation()
             .filter(|_| self.dimension <= INT8_MAX_DIMENSION)
             .filter(|_| {
@@ -1293,6 +1318,14 @@ impl CoreStore {
                     || (scan == ExactScan::Auto && slots.len() >= int8_min_rows())
             })
             .map(|_| Int8Query::new(query, self.code_stride));
+        let fp32 = fp32_dot_implementation().zip(fp32_dot_error_bound(self.dimension));
+        if int8.is_none() && fp32.is_none() {
+            return self.search_normalized_rows_reference(query, predicate, slots, k);
+        }
+        // Pad the query like the stored rows so the FP32 pass runs whole lanes with no tail.
+        let mut padded_query = vec![0.0; self.lanes_per_row * LANE];
+        padded_query[..self.dimension].copy_from_slice(query);
+        let exact_dot = dot_implementation();
         let row_kernel = int8::select_row();
         let parts = match scan {
             ExactScan::Certified | ExactScan::Int8 | ExactScan::Legacy => 1,
@@ -1336,6 +1369,8 @@ impl CoreStore {
                 }
                 return Ok(best);
             }
+            let (approximate_dot, error_bound) =
+                fp32.expect("without an int8 query an FP32 screen was checked above");
             for &slot in part_slots {
                 if validate {
                     self.eligible_row(slot, &mut previous, predicate)?;
@@ -1427,9 +1462,10 @@ impl CoreStore {
 /// ID and timestamp index entries a bulk batch collects to build in one pass.
 type DeferredIndexes<'a> = (&'a mut Vec<(u64, u32)>, &'a mut Vec<(i64, u32)>);
 
-/// A validated batch from `CoreStore::prepare`, tied to the store generation it was checked at.
+/// A validated batch from `CoreStore::prepare`, tied to the store and generation it was checked at.
 #[derive(Debug)]
 pub struct PreparedBatch {
+    store: u64,
     generation: u64,
     mutations: Prepared,
 }
@@ -2386,6 +2422,32 @@ mod tests {
     }
 
     #[test]
+    fn prepared_batch_applies_only_to_the_store_that_prepared_it() {
+        let vector = [1.0_f32, 0.0];
+        let add = |id| Mutation::Add {
+            id,
+            user_id: 0,
+            timestamp: 0,
+            vector: &vector,
+        };
+        let mut first = CoreStore::new(2).unwrap();
+        let mut second = CoreStore::new(2).unwrap();
+        first.apply_batch(&[add(1)]).unwrap();
+        second.apply_batch(&[add(2)]).unwrap();
+        // Same generation, different store: refused before any mutation.
+        let batch = first.prepare(&[add(3), Mutation::Delete(1)]).unwrap();
+        assert_eq!(second.apply_prepared(batch), Err(Error::StalePreparedBatch));
+        assert_eq!(second.len(), 1);
+        // A clone is a separate writable store.
+        let mut copy = first.clone();
+        let batch = first.prepare(&[add(4)]).unwrap();
+        assert_eq!(copy.apply_prepared(batch), Err(Error::StalePreparedBatch));
+        let batch = copy.prepare(&[add(4)]).unwrap();
+        copy.apply_prepared(batch).unwrap();
+        assert_eq!(copy.len(), 2);
+    }
+
+    #[test]
     fn filter_count_matches_materialization_for_user_and_timestamp_predicates() {
         let mut store = CoreStore::new(2).unwrap();
         for id in 0..257_u64 {
@@ -2529,7 +2591,8 @@ mod tests {
     #[test]
     #[ignore = "timing probe, not a correctness test"]
     fn scan_cost_breakdown_probe() {
-        // Release-only probe: cargo test --release -p qenlo-core scan_cost -- --ignored --nocapture
+        // Release-only probe, in the production chunk layout:
+        // RUSTFLAGS="--cfg qenlo_probe" cargo test --release -p qenlo-core scan_cost -- --ignored --nocapture
         let dimension: usize = std::env::var("PROBE_DIM").map_or(100, |v| v.parse().unwrap());
         let rows: usize = std::env::var("PROBE_ROWS").map_or(1_000_000, |v| v.parse().unwrap());
         let mut store = CoreStore::new(dimension).unwrap();

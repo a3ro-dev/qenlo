@@ -11,8 +11,11 @@ def col(sys_, mode):
     return "throughput, 4 threads"
 QENLO = {"qenlo-vnni": "Qenlo (Rust API)", "qenlo-py": "Qenlo (Python SDK)"}
 best = collections.defaultdict(dict); qen = collections.defaultdict(lambda: collections.defaultdict(list))
+rejected = []
 for d in rows:
-    if d.get("recall", 0) < 0.999: continue
+    # A row enters the table only at recall 1.0 with every reference distance matched.
+    if d.get("recall", 0) < 1.0 or d.get("exact_frac", 0) < 1.0:
+        rejected.append(d); continue
     key = (d["dataset"], d["scenario"], col(d["system"], d["mode"]))
     if d["system"] in QENLO:
         # Qenlo's throughput column is its batched API (search_batch); "tput" rows are 4 threads of single calls.
@@ -32,3 +35,7 @@ for ds in ("nytimes-256", "glove-100"):
             o = sorted(best.get(k, {}).items(), key=lambda kv: -kv[1][0])
             oth = [f"{s} {f(v)}" for s, (v, m) in o[:2]] + ["–", "–"]
             print(f"| {sc} | {elig.get(sc,'')} | {c} | {fmt(q.get('Qenlo (Rust API)'))} | {fmt(q.get('Qenlo (Python SDK)'))} | {oth[0]} | {oth[1]} |")
+if rejected:
+    print(f"\n{len(rejected)} rows left out for recall or exact_frac below 1.0:", file=sys.stderr)
+    for d in rejected:
+        print(f"  {d['run']} {d['dataset']} {d['system']} {d['scenario']} {d['mode']}: recall {d.get('recall')} exact_frac {d.get('exact_frac')}", file=sys.stderr)

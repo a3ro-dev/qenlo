@@ -15,7 +15,7 @@ qenlo-core passed with the NEON kernels; qenlo and qenlo-ffi passed except
 `current_exe()` and cannot run under qemu-user without binfmt. That is an
 emulation limit, not a pass, and no ARM speed is claimed.
 
-Benchmark method and numbers: [results-2026-12-12-exact-filtered.md](results-2026-12-12-exact-filtered.md).
+Benchmark method and numbers: [results-2026-12-12-exact-filtered.md](https://github.com/a3ro-dev/qenlo/blob/main/docs/results-2026-12-12-exact-filtered.md).
 
 ## Alpha.5 release candidate (2026-09-08)
 

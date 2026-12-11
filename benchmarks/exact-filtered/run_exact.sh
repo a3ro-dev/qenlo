@@ -1,7 +1,8 @@
 #!/bin/bash
-# run_exact.sh <raw dataset dir> <workload dir> <label>; appends JSON rows to $OUT (default ./results.jsonl). SYSTEMS, RUN, NQ_FAST, NQ_SLOW, VENV, HOST_LABEL are optional env vars.
-RAW=$1; WL=$2; DS=$3; HERE=$(cd "$(dirname "$0")" && pwd); OUT=${OUT:-$HERE/results.jsonl}
-mkdir -p $(dirname $OUT); [ -n "$VENV" ] && source "$VENV/bin/activate"
+set -euo pipefail
+# run_exact.sh <raw dataset dir> <workload dir> <label>; appends JSON rows to $OUT (default ./results.jsonl). RUN (the run label) is required. SYSTEMS, NQ_FAST, NQ_SLOW, VENV, HOST_LABEL are optional env vars.
+RAW=$1; WL=$2; DS=$3; : "${RUN:?set RUN to a run label such as r8}"; HERE=$(cd "$(dirname "$0")" && pwd); OUT=${OUT:-$HERE/results.jsonl}
+mkdir -p $(dirname $OUT); [ -n "${VENV:-}" ] && source "$VENV/bin/activate"
 tag() { python3 -c "import sys,json,socket
 for l in sys.stdin:
   l=l.strip()

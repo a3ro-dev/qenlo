@@ -17,16 +17,23 @@ def score(name, eligible, ids, dists):
     gt = np.fromfile(wl / f"gt_{name}.i32", dtype=np.int32).reshape(-1, 10)[:nq]
     gd = np.fromfile(wl / f"gd_{name}.f64", dtype=np.float64).reshape(-1, 10)[:nq]
     kk = min(10, eligible); hits = exact = 0
+    m = mask_of(next(s for s in W["scenarios"] if s["name"] == name))
     for i in range(nq):
         # Tie-aware recall (ann-benchmarks style): a returned row counts when its true FP64
         # distance, recomputed from the raw vectors, is within 1e-6 of the k-th true distance.
-        got = np.asarray([int(x) for x in ids[i][:kk]], dtype=np.int64)
+        # Only rows that satisfy the scenario's filter count, each once, so a broken filter
+        # cannot score wrong-user or out-of-range rows that happen to sit at the right distance.
+        ret = [int(x) for x in ids[i][:kk]]
+        seen = set(); ok = []
+        for x in ret:
+            ok.append(0 <= x < N and bool(m[x]) and x not in seen); seen.add(x)
+        got = np.asarray([x for x, v in zip(ret, ok) if v], dtype=np.int64)
         if len(got):
             q64 = Q[i].astype(np.float64); r64 = X[got].astype(np.float64)
             true_d = 1 - (r64 @ q64) / (np.linalg.norm(r64, axis=1) * np.linalg.norm(q64))
             hits += int((true_d <= gd[i][kk - 1] + 1e-6).sum())
         d = np.asarray(dists[i][:kk], dtype=np.float64)
-        exact += int(len(d) == kk and np.all(np.abs(d - gd[i][:kk]) < 1e-5))
+        exact += int(len(d) == kk and all(ok) and np.all(np.abs(d - gd[i][:kk]) < 1e-5))
     return hits / (nq * kk), exact / nq
 
 def emit(name, eligible, mode, qps, lat, rec, ex, ingest, note=""):
