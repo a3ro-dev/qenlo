@@ -229,7 +229,7 @@ const systems = [
       <h2 class="display">Fastest in every setup we measured</h2>
       <p class="intro">
         A setup is one dataset, one filter and one way of running queries: two datasets, six filters and three modes make 36.
-        Qenlo came first in each. The closest any other system got was about half of Qenlo's speed.
+        Qenlo came first in each. The closest any other system got was about half the speed of Qenlo's Rust API.
       </p>
       <figure class="fig">
         <div class="fig-scroll"><img :src="'figures/fig1-overview.svg'" alt="Bar chart of queries per second with no filter on one core. On NYTimes Qenlo answers about 274 queries a second and the next system, NumPy, 46. On GloVe Qenlo answers 49 and NumPy 20." width="640" /></div>
@@ -297,12 +297,12 @@ const systems = [
       <div class="two">
         <div>
           <p class="intro">
-            Loading data is the clearest loss. FAISS copies NYTimes in 0.15 s and Qenlo takes 0.59 s, because Qenlo also builds
+            Loading data is the clearest loss. FAISS loads NYTimes in 0.15 s and Qenlo takes 0.59 s, because Qenlo also builds
             int8 codes and its user and time indexes. On GloVe, DuckDB loads faster too. Qenlo loads faster than LanceDB,
             sqlite-vec and both Qdrant setups.
           </p>
           <ul class="limits">
-            <li>Memory: each row keeps FP32 values plus two copies of int8 codes, about 6 bytes per dimension where a plain FP32 store needs 4.</li>
+            <li>Memory: each row keeps FP32 values plus two copies of int8 codes, about 6 bytes per dimension for the vectors alone, where a plain FP32 store needs 4.</li>
             <li>Approximate search: when some missed neighbours are acceptable, an HNSW index answers faster than any exact search, Qenlo's included.</li>
             <li>Hardware: speed was measured on x86 only. ARM builds pass their tests, but there are no ARM or GPU numbers yet.</li>
             <li>Python: each call through the Python SDK costs about 15 µs, which shrinks the smallest margin to 1.35×.</li>
@@ -324,7 +324,7 @@ const systems = [
           </p>
           <p class="intro">
             The other systems were called from Python, so the Python SDK is the like-for-like comparison. Through Python, Qenlo was
-            fastest in all 12 setups where it was measured. A third run on the same noisy machine also came first in all 36.
+            fastest in all 12 setups where it was measured, the all-cores mode on both datasets. A third run on the same noisy machine also came first in all 36.
           </p>
         </div>
       </div>
@@ -344,7 +344,7 @@ const systems = [
         </div>
         <div>
           <dt>Filters</dt>
-          <dd>Every row gets a synthetic user id, drawn from 1,000 users, and a timestamp. The six filters are none, time windows holding 50%, 10% and 1% of rows, one user, and one user inside the 50% window.</dd>
+          <dd>Every row gets a synthetic user id (its row number mod 1,000) and a timestamp (a seeded random permutation of the row numbers). The six filters are none, time windows holding 50%, 10% and 1% of rows, one user, and one user inside the 50% window.</dd>
         </div>
         <div>
           <dt>Modes</dt>
