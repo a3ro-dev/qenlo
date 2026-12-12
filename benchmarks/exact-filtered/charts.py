@@ -2,11 +2,12 @@
 
     python benchmarks/exact-filtered/charts.py
 
-Reads docs/results-2026-12-12-exact-filtered.md and writes PNGs to docs/img/. Every number
-comes from that doc's tables; Qenlo uses the low end of its range, so the charts never show
+Reads the results doc and paper/benchmark/build/data.json, and writes PNGs to docs/img/. Every number
+comes from those; Qenlo uses the low end of its range, so the charts never show
 more than the slowest Qenlo run.
 """
 
+import json
 import pathlib
 
 import matplotlib
@@ -96,13 +97,21 @@ def single_all_cores(data):
     plt.close(fig)
 
 
+# Leads come from the paper's data.json, which keeps unrounded QPS, so the chart matches the
+# paper's heatmap; the doc's tables round QPS to whole numbers.
+DATA = json.loads((ROOT / "paper/benchmark/build/data.json").read_text(encoding="utf-8"))
+DATASET_KEY = {"NYTimes, 290k × 256": "nytimes", "GloVe, 1.18M × 100": "glove"}
+MODE_KEY = dict(zip(MODES, ("1t", "all", "tput")))
+LEADS = {(c["dataset"], c["filter"], c["mode"]): c["lead"] for c in DATA["cells"]}
+
+
 def speedups(data):
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4), dpi=150, sharey=True)
     width = 0.27
     colors = (BLUE, ORANGE, AQUA)
     for ax, (dataset, rows) in zip(axes, data.items()):
         for m, (mode, color) in enumerate(zip(MODES, colors)):
-            ratios = [rows[(f, mode)][0] / rows[(f, mode)][2][1] for f in FILTERS]
+            ratios = [LEADS[(DATASET_KEY[dataset], f, MODE_KEY[mode])] for f in FILTERS]
             xs = [x + (m - 1) * (width + 0.02) for x in range(len(FILTERS))]
             ax.bar(xs, ratios, width, color=color, label=mode)
             for x, r in zip(xs, ratios):
@@ -125,23 +134,17 @@ def speedups(data):
 
 
 def ingest():
-    # From the "Where Qenlo is not ahead" section of the results doc (seconds; Qenlo GloVe uses 1.6,
-    # the slow end of 1.4-1.6).
-    text = DOC.read_text(encoding="utf-8")
-    assert "FAISS takes 0.15 s and 0.25 s" in text and "Qdrant over gRPC (12.6 s / 44.2 s)" in text
-    systems = [
-        ("FAISS flat", 0.15, 0.25),
-        ("Qenlo, Rust API", 0.6, 1.6),
-        ("Qenlo, Python SDK", 1.0, 2.5),
-        ("LanceDB", 1.1, 1.6),
-        ("sqlite-vec", 2.7, 8.8),
-        ("Qdrant Edge", 7.9, 33.7),
-        ("Qdrant, gRPC", 12.6, 44.2),
-    ]
+    # Median load times from the paper's data.json, in seconds; "·" where a system skipped a dataset.
+    ing = DATA["ingest"]
+    names = [("faiss-flat", "FAISS"), ("duckdb", "DuckDB"), ("qenlo", "Qenlo, Rust API"),
+             ("qenlo_py", "Qenlo, Python SDK"), ("lancedb", "LanceDB"), ("sqlite-vec", "sqlite-vec"),
+             ("qdrant-edge", "Qdrant Edge"), ("qdrant-grpc", "Qdrant, gRPC")]
+    systems = [(label, ing["nytimes"].get(key), ing["glove"].get(key)) for key, label in names]
     fig, axes = plt.subplots(1, 2, figsize=(12, 3.6), dpi=150)
     for ax, idx, dataset in ((axes[0], 1, "NYTimes, 290k × 256"), (axes[1], 2, "GloVe, 1.18M × 100")):
-        names = [s[0] for s in systems][::-1]
-        values = [s[idx] for s in systems][::-1]
+        shown = sorted((s for s in systems if s[idx] is not None), key=lambda s: s[idx], reverse=True)
+        names = [s[0] for s in shown]
+        values = [s[idx] for s in shown]
         colors = [BLUE if n.startswith("Qenlo") else ORANGE for n in names]
         ax.barh(names, values, color=colors, height=0.6)
         ax.set_xscale("log")
@@ -153,7 +156,7 @@ def ingest():
         style(ax)
         ax.yaxis.grid(False)
         ax.xaxis.grid(True, color=GRID, linewidth=0.8)
-    fig.suptitle("Ingest time: Qenlo is not the fastest (FAISS only copies normalized vectors and keeps no metadata)",
+    fig.suptitle("Ingest time: Qenlo is not the fastest (FAISS only copies normalized vectors, and DuckDB loads GloVe faster)",
                  color=INK, fontsize=11, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     fig.savefig(OUT / "exact-filtered-ingest.png")

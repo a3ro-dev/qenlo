@@ -10,9 +10,9 @@ Everything here was measured on one machine: a 4 vCPU Intel Xeon at 2.1 GHz with
 
 ![Queries per second for single queries on all cores, Qenlo against the fastest other system](img/exact-filtered-qps.png)
 
-`benchmarks/exact-filtered/charts.py` draws both charts from the tables below, using the slowest Qenlo run in each cell.
+`benchmarks/exact-filtered/charts.py` draws the charts from the paper's `paper/benchmark/build/data.json`, which holds the unrounded numbers behind the tables below, using the slowest Qenlo run in each cell.
 
-Queries per second, higher is better. Qenlo shows the range over two runs of the final code (r7). Other systems show their best of runs r4 and r5; their code didn't change between runs. In the all-cores column a system's one-core result also counts, marked "(1 core)", because an engine is free to use fewer cores than it is given. Qenlo's final numbers come from a later session with newer code than the other systems' runs. Against the same rival numbers, Qenlo's r6 code was also first in all 36 setups, its r4 code (the session the other systems ran in) lost 3, two of them by under 1%, and its r5 code lost 2, all in batched throughput on NYTimes with one user. Throughput for Qenlo uses its batch API.
+Queries per second, higher is better. Qenlo shows the range over two runs of the final code (r7). Other systems were measured once each: usearch on GloVe in r5, everything else in r4, and the one cell run in both uses the faster. In the all-cores column a system's one-core result also counts, marked "(1 core)", because an engine is free to use fewer cores than it is given. Qenlo's final numbers come from a later session with newer code than the other systems' runs. Against the same rival numbers, Qenlo's r6 code was also first in all 36 setups, its r4 code (the session the other systems ran in) lost 3, two of them by under 1%, and its r5 code lost 2, all in batched throughput on NYTimes with one user. Throughput for Qenlo uses its batch API.
 
 #### NYTimes, 290k × 256
 

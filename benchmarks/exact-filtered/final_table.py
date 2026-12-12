@@ -1,6 +1,6 @@
 """Final exact-search table: Qenlo (run r7 by default, final code) vs every other system's best run.
 Columns: single query on one thread; single query using all cores; throughput for 1000 queries on 4 threads.
-Qenlo shows min-max over its repeat runs. Others show their best value across runs r4/r5 (their code didn't change).
+Qenlo shows min-max over its repeat runs. Others were measured once each (usearch GloVe in r5, the rest in r4); a cell run in both takes the faster.
 In the all-cores column a system's one-core result also counts, marked "(1 core)", the same rule as paper/benchmark/data.py."""
 import os
 import json, collections, sys

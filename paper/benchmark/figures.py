@@ -188,7 +188,7 @@ def fig_heatmap():
                 ax.text(j, i - 0.12, f"{v:.1f}×", ha="center", va="center", fontsize=9.5,
                         fontweight="medium", color="#ffffff" if dark else "#191919")
                 ax.text(j, i + 0.24, f"vs {NAME[c['rival']['system']]}", ha="center", va="center",
-                        fontsize=6.6, color="#ffffff" if dark else "#333333")
+                        fontsize=7.0 if PHONE else 6.6, color="#ffffff" if dark else "#333333")
         ax.set_xticks(range(3), ["One core", "All cores", "Batched"])
         ax.xaxis.tick_top()
         ax.tick_params(length=0)
@@ -336,7 +336,8 @@ def fig_robustness():
         note = f"{wins} of {len(vals)} ahead · smallest {vals[0]:.2f}×"
         if PHONE:  # label each row above its dots; there is no room beside them
             short = {"qenlo": "Main build", "qenlo_avx2": "AVX2-only build", "qenlo_py": "Python SDK"}[key]
-            ax.text(0.72, row - 0.42, f"{short}: {note}", fontsize=7.2, color=INK, va="center")
+            ax.text(0.72, row - 0.42, f"{short}: {note}", fontsize=7.2, color=INK, va="center", zorder=4,
+                    bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1.0))
         else:
             ax.text(16.5, row, note, va="center", fontsize=8, color=INK)
     ax.axvline(1, color=INK, linewidth=1, zorder=2)

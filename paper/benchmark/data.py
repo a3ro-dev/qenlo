@@ -6,8 +6,8 @@ Selection rules (the same as benchmarks/exact-filtered/final_table.py and the si
 - Only rows with tie-aware recall@10 >= 0.999 count.
 - Qenlo: run r7 (final code), every repeat kept so the paper can show a range. Its throughput
   column is the batch API.
-- Every other system: its best QPS in runs r4 and r5. Only usearch was measured in both; the rest
-  were measured once, in r4.
+- Every other system: its best QPS in runs r4 and r5. usearch's GloVe cells come from r5 and the
+  rest from r4; the one cell run in both uses the faster.
 - Lead = Qenlo's slower r7 run divided by the fastest other system. In the "all cores" column,
   a system's one-core result also counts, because an engine is free to use fewer cores.
 """

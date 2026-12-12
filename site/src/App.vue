@@ -265,7 +265,7 @@ const systems = [
             FAISS also gets faster as the filter narrows, but it flattens out near 1,800 queries a second, about half a
             millisecond per query, even when only 152 rows qualify. usearch
             and Qdrant Edge also skip filtered rows, which makes them the closest rivals on the user filters. They still trail by
-            three to five times on one core.
+            three to six times on one core.
           </p>
         </div>
         <div>
@@ -321,7 +321,7 @@ const systems = [
           <p class="intro">
             We checked whether the result depends on AVX-512 or on calling Qenlo from Rust. A build that uses only AVX2, which
             nearly every recent x86 CPU has, was fastest in 35 of 36 setups by its slower run. The exception is the 1% time window on
-            NYTimes in batched mode, where its two runs reached 0.95× and 1.08× of usearch.
+            NYTimes in batched mode, where its two runs reached 0.95× and 1.07× of usearch.
           </p>
           <p class="intro">
             The other systems were called from Python, so the Python SDK is the like-for-like comparison. Through Python, Qenlo was
@@ -357,7 +357,7 @@ const systems = [
         </div>
         <div>
           <dt>Machine</dt>
-          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every lead uses the slower one. Other systems were measured once, except usearch, which was measured twice and gets its faster run.</dd>
+          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every lead uses the slower one. Other systems were measured once each.</dd>
         </div>
         <div>
           <dt>Fairness</dt>
