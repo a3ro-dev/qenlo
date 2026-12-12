@@ -6,6 +6,12 @@ Everything here was measured on one machine: a 4 vCPU Intel Xeon at 2.1 GHz with
 
 **Claim:** on this machine, Qenlo is the fastest of the systems tested at exact top-10 cosine search, with and without metadata filters, in all 36 setups (2 datasets × 6 filters × 3 modes), at recall 1.0. Every result matches the FP64 reference distance for distance.
 
+![Qenlo's lead over the fastest other system in each of the 36 setups](img/exact-filtered-speedup.png)
+
+![Queries per second for single queries on all cores, Qenlo against the fastest other system](img/exact-filtered-qps.png)
+
+`benchmarks/exact-filtered/charts.py` draws both charts from the tables below, using the slowest Qenlo run in each cell.
+
 Queries per second, higher is better. Qenlo shows the range over two runs of the final code (r7). Other systems show their best of runs r4 and r5; their code didn't change between runs. The machine was quieter during r7 than during r4/r5, which flatters Qenlo somewhat; the r6 runs of earlier Qenlo code, taken under the same noise as r4/r5, were also first in all 36 setups. Throughput for Qenlo uses its batch API.
 
 #### NYTimes, 290k × 256
@@ -75,7 +81,9 @@ Each row is stored as padded FP32 and as int8 codes with a per-row scale. A quer
 
 ### Where Qenlo is not ahead, or costs more
 
-- **Ingest:** Qenlo loads NYTimes in 0.6 s and GloVe in 1.4–1.6 s (Rust batch API; 1.0 s and 2.5 s through the Python SDK). FAISS takes 0.15 s and 0.25 s, but it only copies pre-normalized vectors and keeps no metadata. DuckDB loads GloVe in 1.0 s. Qenlo is faster to load than LanceDB (1.1 s / 1.6 s), sqlite-vec (2.7 s / 8.8 s), Qdrant Edge (7.9 s / 33.7 s) and Qdrant over gRPC (12.6 s / 44.2 s). So Qenlo is not the fastest at ingest.
+- **Ingest:** Qenlo loads NYTimes in 0.6 s and GloVe in 1.4–1.6 s (Rust batch API; 1.0 s and 2.5 s through the Python SDK). FAISS takes 0.15 s and 0.25 s, but it only copies pre-normalized vectors and keeps no metadata. DuckDB loads GloVe in 1.0 s. Qenlo loads faster than sqlite-vec (2.7 s / 8.8 s), Qdrant Edge (7.9 s / 33.7 s) and Qdrant over gRPC (12.6 s / 44.2 s). It loads faster than LanceDB on NYTimes (1.1 s), and on GloVe the two are about even (LanceDB 1.6 s). So Qenlo is not the fastest at ingest.
+![Ingest time for each system on both datasets](img/exact-filtered-ingest.png)
+
 - **Memory:** int8 codes are stored twice (row-major for single queries, interleaved for batches), which costs `d` extra bytes per row on top of `4d` FP32 and `d` codes.
 - **Python SDK on tiny filtered sets:** each SDK call costs about 15 µs on top of the engine (ctypes, the JSON execution report, result objects), down from about 23 µs before this work. The Python runner measured only single queries on all cores (12 of the 36 cells; the 36-cell lead is for the Rust API). Through Python, Qenlo is ahead in every one of those 12 cells, but on the smallest filters the margin shrinks to about 1.3–2.7× (for example NYTimes user+ts50: 37.6k queries/s versus usearch's 27.9k on rows copied out in advance).
 - **Hardware:** results are x86 with AVX-512 VNNI only. The AVX2 path was also measured on this CPU (`qenlo-avx2` rows). ARM64 builds and passes its tests under qemu-user (NEON kernels), but no speed is claimed for ARM, and no GPU was available.
