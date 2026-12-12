@@ -18,7 +18,7 @@
   },
   "summary": {
     "file_count": 5544,
-    "bytes": 2567173459,
+    "bytes": 2567174552,
     "cohort_file_counts": {
       "a6000_provider_approximate": 41,
       "a6000_strict_gate": 32,
@@ -44,7 +44,7 @@
       "a6000_synthetic": 397657,
       "android_device_lab": 3407,
       "benchmark_results_mirrors": 10301318,
-      "benchmarks": 407572,
+      "benchmarks": 408665,
       "eligibility_ablation": 15276350,
       "gpu_tuning": 80090,
       "historical_processed": 2766064,
@@ -4792,10 +4792,10 @@
     },
     {
       "path": "benchmarks/exact-filtered/charts.py",
-      "size_bytes": 7584,
+      "size_bytes": 8103,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "33f568463881f74eb4d1d6a13faa251d408bdf8b7f039e8f19aab961938a3d91",
+      "sha256": "eb467871556accec9e95cfb65593ec2e3e57a97bd0a6d84f22bdf4f4690b1a10",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
@@ -4822,10 +4822,10 @@
     },
     {
       "path": "benchmarks/exact-filtered/final_table.py",
-      "size_bytes": 2879,
+      "size_bytes": 3453,
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
-      "sha256": "c5463dedc6624b5473a8fc339a948036f70e02dadae45edf3b6511b542c1de5f",
+      "sha256": "527acf69a9480f81b63e630e990e8aebeb4ab46cefb10b2db36c83fc30b94664",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
