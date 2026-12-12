@@ -1,0 +1,722 @@
+[
+ {
+  "dataset": "nytimes",
+  "filter": "none",
+  "eligible": 289761,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   274,
+   295
+  ],
+  "py": null,
+  "best": {
+   "name": "numpy-1thread",
+   "qps": 46
+  },
+  "runner": {
+   "name": "faiss-flat",
+   "qps": 38
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "none",
+  "eligible": 289761,
+  "mode": "single, all cores",
+  "qenlo": [
+   647,
+   654
+  ],
+  "py": [
+   555,
+   598
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 49
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 31
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "none",
+  "eligible": 289761,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   3860,
+   4095
+  ],
+  "py": null,
+  "best": {
+   "name": "faiss-flat",
+   "qps": 766
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 327
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts50",
+  "eligible": 144880,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   312,
+   318
+  ],
+  "py": null,
+  "best": {
+   "name": "faiss-flat",
+   "qps": 58
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 34
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts50",
+  "eligible": 144880,
+  "mode": "single, all cores",
+  "qenlo": [
+   741,
+   762
+  ],
+  "py": [
+   684,
+   714
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 62
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 32
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts50",
+  "eligible": 144880,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   3804,
+   3954
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 491
+  },
+  "runner": {
+   "name": "faiss-flat",
+   "qps": 289
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts10",
+  "eligible": 28976,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   818,
+   877
+  ],
+  "py": null,
+  "best": {
+   "name": "faiss-flat",
+   "qps": 277
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 258
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts10",
+  "eligible": 28976,
+  "mode": "single, all cores",
+  "qenlo": [
+   1131,
+   1218
+  ],
+  "py": [
+   1061,
+   1075
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 253
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 233
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts10",
+  "eligible": 28976,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   10800,
+   11279
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 1534
+  },
+  "runner": {
+   "name": "faiss-flat",
+   "qps": 1146
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts1",
+  "eligible": 2897,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   8450,
+   8692
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 2010
+  },
+  "runner": {
+   "name": "usearch-exact",
+   "qps": 1653
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts1",
+  "eligible": 2897,
+  "mode": "single, all cores",
+  "qenlo": [
+   8742,
+   8826
+  ],
+  "py": [
+   5193,
+   5459
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 1748
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 557
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "ts1",
+  "eligible": 2897,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   54148,
+   61022
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 12962
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 7677
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user0.1",
+  "eligible": 290,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   76403,
+   79497
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 20988
+  },
+  "runner": {
+   "name": "usearch-exact",
+   "qps": 16881
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user0.1",
+  "eligible": 290,
+  "mode": "single, all cores",
+  "qenlo": [
+   82086,
+   83974
+  ],
+  "py": [
+   30865,
+   31392
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 8749
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 715
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user0.1",
+  "eligible": 290,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   313898,
+   327243
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 114634
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 32863
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user+ts50",
+  "eligible": 152,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   118340,
+   134273
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 27880
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 25560
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user+ts50",
+  "eligible": 152,
+  "mode": "single, all cores",
+  "qenlo": [
+   132753,
+   151560
+  ],
+  "py": [
+   37612,
+   38829
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 8953
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 644
+  }
+ },
+ {
+  "dataset": "nytimes",
+  "filter": "user+ts50",
+  "eligible": 152,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   402840,
+   438614
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 206867
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 35835
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "none",
+  "eligible": 1183514,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   49,
+   55
+  ],
+  "py": null,
+  "best": {
+   "name": "numpy-1thread",
+   "qps": 20
+  },
+  "runner": {
+   "name": "faiss-flat",
+   "qps": 17
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "none",
+  "eligible": 1183514,
+  "mode": "single, all cores",
+  "qenlo": [
+   190,
+   191
+  ],
+  "py": [
+   190,
+   191
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 24
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 13
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "none",
+  "eligible": 1183514,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   1864,
+   1921
+  ],
+  "py": null,
+  "best": {
+   "name": "faiss-flat",
+   "qps": 453
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 124
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts50",
+  "eligible": 591757,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   80,
+   92
+  ],
+  "py": null,
+  "best": {
+   "name": "faiss-flat",
+   "qps": 21
+  },
+  "runner": {
+   "name": "usearch-exact",
+   "qps": 12
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts50",
+  "eligible": 591757,
+  "mode": "single, all cores",
+  "qenlo": [
+   250,
+   255
+  ],
+  "py": [
+   256,
+   256
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 17
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 8
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts50",
+  "eligible": 591757,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   1753,
+   1906
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 178
+  },
+  "runner": {
+   "name": "usearch-exact",
+   "qps": 88
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts10",
+  "eligible": 118351,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   213,
+   216
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 63
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 49
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts10",
+  "eligible": 118351,
+  "mode": "single, all cores",
+  "qenlo": [
+   348,
+   355
+  ],
+  "py": [
+   352,
+   367
+  ],
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 77
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 42
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts10",
+  "eligible": 118351,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   3572,
+   3973
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-grpc",
+   "qps": 745
+  },
+  "runner": {
+   "name": "usearch-exact",
+   "qps": 417
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts1",
+  "eligible": 11835,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   1624,
+   1700
+  ],
+  "py": null,
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 714
+  },
+  "runner": {
+   "name": "numpy-1thread",
+   "qps": 695
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts1",
+  "eligible": 11835,
+  "mode": "single, all cores",
+  "qenlo": [
+   1737,
+   1772
+  ],
+  "py": [
+   1407,
+   1599
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 694
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 441
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "ts1",
+  "eligible": 11835,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   28291,
+   31776
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 6239
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 2743
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user0.1",
+  "eligible": 1184,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   26182,
+   27850
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 5615
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 4457
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user0.1",
+  "eligible": 1184,
+  "mode": "single, all cores",
+  "qenlo": [
+   26253,
+   28159
+  ],
+  "py": [
+   18999,
+   19771
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 2986
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 618
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user0.1",
+  "eligible": 1184,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   116342,
+   128547
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 40321
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 14113
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user+ts50",
+  "eligible": 597,
+  "mode": "single, 1 thread",
+  "qenlo": [
+   43306,
+   43816
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 10608
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 7516
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user+ts50",
+  "eligible": 597,
+  "mode": "single, all cores",
+  "qenlo": [
+   51676,
+   54424
+  ],
+  "py": [
+   28528,
+   28639
+  ],
+  "best": {
+   "name": "qdrant-edge",
+   "qps": 4308
+  },
+  "runner": {
+   "name": "qdrant-grpc",
+   "qps": 634
+  }
+ },
+ {
+  "dataset": "glove",
+  "filter": "user+ts50",
+  "eligible": 597,
+  "mode": "throughput, 4 threads",
+  "qenlo": [
+   321258,
+   341217
+  ],
+  "py": null,
+  "best": {
+   "name": "usearch-exact",
+   "qps": 77848
+  },
+  "runner": {
+   "name": "qdrant-edge",
+   "qps": 20146
+  }
+ }
+]

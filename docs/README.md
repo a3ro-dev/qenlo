@@ -2,17 +2,17 @@
 
 Qenlo is an embedded vector store. It runs inside your application, keeps its records in one durable file, applies your metadata filters *before* ranking, and returns exact nearest neighbours. There is no server to run and no network access.
 
-It is a research beta (`0.1.0-beta.2`). The storage format and API are unchanged since alpha.11; performance numbers on this site are tied to the hardware they were measured on.
+The current release is `0.1.0-beta.2`. The storage format and API have not changed since 0.1.0-alpha.11. Performance numbers on this site are tied to the hardware they were measured on.
 
 ## Install
 
 | Language | Command |
 | --- | --- |
 | Rust | `cargo add qenlo` |
-| Python | `pip install qenlo==0.1.0b2` |
-| TypeScript | `npm install @a3ro.dev/qenlo@beta` |
+| Python | `pip install qenlo` |
+| TypeScript | `npm install @a3ro.dev/qenlo` |
 
-Go, Kotlin and Swift bindings are previews. See [SDKs](sdks/rust.md).
+Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
 
 ## Headline numbers
 
@@ -39,7 +39,7 @@ Exact results, recall 1.000. P95 call latency, lower is better.*
 <a href="#/trade-offs"><strong>Trade-offs</strong><span>Memory, CPU versus GPU, and when to use something else.</span></a>
 </div>
 
-## What is new in beta.2
+## What is new in this release
 
 - Exact CPU search runs certified FP32 at any size and splits large queries across threads. The old 4,096-row cliff is gone.
 - Exact GPU search selects top-k with a tiled kernel, 3 to 4.5 times faster on the device at 10k or more eligible rows.

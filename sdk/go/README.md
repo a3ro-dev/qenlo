@@ -1,4 +1,4 @@
-# Qenlo Go SDK (preview)
+# Qenlo Go SDK (source build)
 
 Type-safe cgo bindings for **Qenlo** — the embedded, durable vector database written in Rust.
 

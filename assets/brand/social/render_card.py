@@ -27,22 +27,22 @@ card_svg_content = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 
 
   <!-- Left Column: Typography & Technical Positioning -->
   <g transform="translate(100, 120)">
-    <!-- Research Preview Pill -->
+    <!-- Status Pill -->
     <g transform="translate(0, 0)">
       <rect width="164" height="28" rx="2" fill="#1F2622" stroke="#2E3833" stroke-width="1" />
       <circle cx="16" cy="14" r="3.5" fill="#EF8B79" />
-      <text x="28" y="18" font-family="'IBM Plex Mono', monospace" font-size="11" font-weight="400" fill="#AAB3AD" letter-spacing="1">RESEARCH PREVIEW</text>
+      <text x="28" y="18" font-family="'IBM Plex Mono', monospace" font-size="11" font-weight="400" fill="#AAB3AD" letter-spacing="1">OPEN SOURCE</text>
     </g>
 
     <!-- Main Headline -->
     <text x="0" y="95" font-family="'IBM Plex Sans', sans-serif" font-size="46" font-weight="600" fill="#F7F5F0">
       <tspan x="0" dy="0">Native vector search,</tspan>
-      <tspan x="0" dy="56" fill="#EF8B79">in development.</tspan>
+      <tspan x="0" dy="56" fill="#EF8B79">exact and filtered.</tspan>
     </text>
 
     <!-- Approved Factual Description -->
     <text x="0" y="240" font-family="'IBM Plex Sans', sans-serif" font-size="19" font-weight="400" fill="#AAB3AD">
-      <tspan x="0" dy="0">Qenlo is a Rust vector-database research project</tspan>
+      <tspan x="0" dy="0">Qenlo is an embedded Rust vector database</tspan>
       <tspan x="0" dy="30">for native applications.</tspan>
     </text>
 
@@ -58,7 +58,7 @@ card_svg_content = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 
       </g>
       <g transform="translate(320, 0)">
         <text font-family="'IBM Plex Mono', monospace" font-size="11" fill="#6E7C74" letter-spacing="0.5">STATUS</text>
-        <text y="20" font-family="'IBM Plex Mono', monospace" font-size="13" fill="#EF8B79">SEARCH PROTOTYPE</text>
+        <text y="20" font-family="'IBM Plex Mono', monospace" font-size="13" fill="#EF8B79">EXACT SEARCH</text>
       </g>
     </g>
   </g>

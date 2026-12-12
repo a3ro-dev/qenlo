@@ -15,8 +15,8 @@ release does not silently reinterpret durable data or native calls.
 
 ## SDK and native ABI
 
-Rust, Python, and TypeScript are the supported beta SDKs. Go, Kotlin/JVM, and
-Swift are previews: they are tested in the repository, but their packaging and
+Rust, Python, and TypeScript are the supported SDKs. Go, Kotlin/JVM, and Swift
+build from source: they are tested in the repository, but their packaging and
 platform coverage are not release gates.
 
 All non-Rust SDK packages in one release must use the native library built from

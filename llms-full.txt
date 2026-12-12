@@ -15,17 +15,17 @@ Description: Core introduction, boundaries, and documentation index
 
 Qenlo is an embedded vector store. It runs inside your application, keeps its records in one durable file, applies your metadata filters *before* ranking, and returns exact nearest neighbours. There is no server to run and no network access.
 
-It is a research beta (`0.1.0-beta.2`). The storage format and API are unchanged since alpha.11; performance numbers on this site are tied to the hardware they were measured on.
+The current release is `0.1.0-beta.2`. The storage format and API have not changed since 0.1.0-alpha.11. Performance numbers on this site are tied to the hardware they were measured on.
 
 ## Install
 
 | Language | Command |
 | --- | --- |
 | Rust | `cargo add qenlo` |
-| Python | `pip install qenlo==0.1.0b2` |
-| TypeScript | `npm install @a3ro.dev/qenlo@beta` |
+| Python | `pip install qenlo` |
+| TypeScript | `npm install @a3ro.dev/qenlo` |
 
-Go, Kotlin and Swift bindings are previews. See [SDKs](sdks/rust.md).
+Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
 
 ## Headline numbers
 
@@ -52,7 +52,7 @@ Exact results, recall 1.000. P95 call latency, lower is better.*
 <a href="#/trade-offs"><strong>Trade-offs</strong><span>Memory, CPU versus GPU, and when to use something else.</span></a>
 </div>
 
-## What is new in beta.2
+## What is new in this release
 
 - Exact CPU search runs certified FP32 at any size and splits large queries across threads. The old 4,096-row cliff is gone.
 - Exact GPU search selects top-k with a tiled kernel, 3 to 4.5 times faster on the device at 10k or more eligible rows.
@@ -116,7 +116,7 @@ Use a new path for `create`. Collections larger than the default admission limit
 ## Python
 
 ```bash
-pip install "qenlo==0.1.0b2"
+pip install qenlo
 ```
 
 ```python
@@ -132,7 +132,7 @@ with Collection.memory(dimension=3) as db:
 ## TypeScript
 
 ```bash
-npm install @a3ro.dev/qenlo@beta
+npm install @a3ro.dev/qenlo
 ```
 
 ```typescript
@@ -463,12 +463,12 @@ This page describes Qenlo's current code and evidence. It does not infer competi
 
 | Surface | Binding status | Distribution status |
 | --- | --- | --- |
-| Rust (supported) | native API | crates.io prereleases and source archive |
-| Python (supported) | native ABI, bulk float32 input, optional `TorchIndex` | PyPI prerelease wheels for Linux x64, Windows x64, and macOS arm64 |
-| TypeScript (supported) | native ABI | npm prerelease with the same three desktop native targets |
-| Go (preview) | cgo/native ABI | source archive; consumers supply or select the shared native library |
-| Kotlin/JVM (preview) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
-| Swift (preview) | C ABI wrapper | source package plus release XCFramework; the repository root is not a SwiftPM package |
+| Rust (supported) | native API | crates.io and source archive |
+| Python (supported) | native ABI, bulk float32 input, optional `TorchIndex` | PyPI wheels for Linux x64, Windows x64, and macOS arm64 |
+| TypeScript (supported) | native ABI | npm package with the same three desktop native targets |
+| Go (source build) | cgo/native ABI | source archive; consumers supply or select the shared native library |
+| Kotlin/JVM (source build) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
+| Swift (source build) | C ABI wrapper | source package plus release XCFramework; the repository root is not a SwiftPM package |
 | Android | bridge/tester source | physical-device and release-package evidence missing |
 | iOS | wrapper/tester source | signing, simulator, and physical-device evidence missing |
 
@@ -609,8 +609,8 @@ Native Node.js FFI bindings for Qenlo with TypeScript type definitions and expli
 ## Installation
 
 ```bash
-pnpm add @a3ro.dev/qenlo@beta
-# or npm install @a3ro.dev/qenlo@beta
+pnpm add @a3ro.dev/qenlo
+# or npm install @a3ro.dev/qenlo
 ```
 
 ## Quick example
@@ -644,7 +644,7 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/go.md
 Description: cgo bindings for Go services and command-line tools
 ================================================================================
 
-# Go SDK (preview)
+# Go SDK (source build)
 
 cgo bindings for embedding Qenlo in Go services and command-line tools. The package links against the shared native ABI and requires cgo.
 
@@ -702,11 +702,11 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/kotlin.md
 Description: JNA bindings for JVM applications
 ================================================================================
 
-# Kotlin/JVM SDK (preview)
+# Kotlin/JVM SDK (source build)
 
 JNA bindings for JVM applications. Android packaging and bridge validation are tracked separately, so this JVM artifact does not provide Android support on its own.
 
-Each release ships a preview JAR in the GitHub release. Maven Central publication is
+Each release ships a JAR in the GitHub release. Maven Central publication is
 not guaranteed; build from `sdk/kotlin` with `gradle build` when no registry
 artifact is available.
 
@@ -734,7 +734,7 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/swift.md
 Description: Swift bindings over the shared C ABI
 ================================================================================
 
-# Swift SDK (preview)
+# Swift SDK (source build)
 
 Swift bindings over the shared C ABI for macOS 13+ and iOS 16+.
 
@@ -1085,8 +1085,8 @@ release does not silently reinterpret durable data or native calls.
 
 ## SDK and native ABI
 
-Rust, Python, and TypeScript are the supported beta SDKs. Go, Kotlin/JVM, and
-Swift are previews: they are tested in the repository, but their packaging and
+Rust, Python, and TypeScript are the supported SDKs. Go, Kotlin/JVM, and Swift
+build from source: they are tested in the repository, but their packaging and
 platform coverage are not release gates.
 
 All non-Rust SDK packages in one release must use the native library built from
@@ -2278,6 +2278,6 @@ Automated release workflows publish Qenlo builds across public package registrie
 
 Rust, Python, and TypeScript are supported release surfaces. Publication is not
 complete until the workflow resolves the exact new versions from crates.io,
-PyPI, and npm. Go, Kotlin/JVM, and Swift remain preview artifacts; Maven Central
+PyPI, and npm. Go, Kotlin/JVM, and Swift ship as source and release artifacts; Maven Central
 credentials or propagation do not block the supported release.
 

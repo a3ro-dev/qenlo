@@ -49,7 +49,7 @@ def build_llms_txt() -> str:
         "",
         "> Embedded filtered vector search for native applications. Measured before marketed.",
         "",
-        "Qenlo is a research-grade embedded vector database for durable, exact, metadata-filtered retrieval. It runs in-process with canonical local records and optional CPU, WGPU, and tensor execution.",
+        "Qenlo is an embedded vector database for durable, exact, metadata-filtered retrieval. It runs in-process with canonical local records and optional CPU, WGPU, and tensor execution.",
         "",
         "- Website: https://a3ro-dev.github.io/qenlo/",
         "- Documentation: https://a3ro-dev.github.io/qenlo/docs/",

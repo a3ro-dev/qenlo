@@ -1,11 +1,11 @@
-name: Deploy Static Landing to GitHub Pages
+name: Deploy site to GitHub Pages
 
 on:
   push:
     branches:
       - main
     paths:
-      - 'index.html'
+      - 'site/**'
       - 'privacy.html'
       - 'terms.html'
       - 'cookies.html'
@@ -39,6 +39,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Build the landing page
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
         with:
@@ -47,7 +60,8 @@ jobs:
       - name: Assemble site directory
         run: |
           mkdir -p _site
-          cp index.html QENLO-RESEARCH-PAPER.pdf privacy.html terms.html cookies.html refund.html .nojekyll _site/
+          cp -r site/dist/. _site/
+          cp QENLO-RESEARCH-PAPER.pdf privacy.html terms.html cookies.html refund.html .nojekyll _site/
           cp -r docs assets _site/
           [ -f llms.txt ] && cp llms.txt _site/ || true
           [ -f llms-full.txt ] && cp llms-full.txt _site/ || true

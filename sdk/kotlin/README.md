@@ -1,4 +1,4 @@
-# Qenlo Kotlin SDK (preview)
+# Qenlo Kotlin SDK (source build)
 
 Type-safe Kotlin/JVM and Android bindings for **Qenlo** — the embedded, durable vector database written in Rust.
 
@@ -6,7 +6,7 @@ Qenlo provides exact filtered cosine vector search with atomic transactions, wri
 
 ## Installation
 
-Alpha.5 ships a preview JAR in the GitHub release. Maven Central publication is
+Each release ships a JAR in the GitHub release. Maven Central publication is
 not currently guaranteed. To build locally, run `gradle build` in `sdk/kotlin`.
 
 Release-built JARs embed native libraries and extract them through JNA on

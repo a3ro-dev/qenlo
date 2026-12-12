@@ -14,7 +14,7 @@
   <a href="https://github.com/a3ro-dev/qenlo/releases"><img src="https://img.shields.io/github/v/release/a3ro-dev/qenlo?filter=sdk-v*&amp;display_name=tag&amp;style=flat-square&amp;label=SDK%20release" alt="GitHub SDK release"></a>
   <a href="https://crates.io/crates/qenlo"><img src="https://img.shields.io/crates/v/qenlo.svg?style=flat-square&amp;label=crates.io" alt="qenlo on crates.io"></a>
   <a href="https://pypi.org/project/qenlo/"><img src="https://img.shields.io/pypi/v/qenlo.svg?style=flat-square&amp;label=PyPI" alt="qenlo on PyPI"></a>
-  <a href="https://www.npmjs.com/package/@a3ro.dev/qenlo"><img src="https://img.shields.io/npm/v/%40a3ro.dev%2Fqenlo/beta.svg?style=flat-square&amp;label=npm" alt="Qenlo on npm"></a>
+  <a href="https://www.npmjs.com/package/@a3ro.dev/qenlo"><img src="https://img.shields.io/npm/v/%40a3ro.dev%2Fqenlo.svg?style=flat-square&amp;label=npm" alt="Qenlo on npm"></a>
   <a href="https://github.com/a3ro-dev/qenlo/actions/workflows/sdk-publish.yml"><img src="https://img.shields.io/badge/Maven_Central-not_configured-6b7280?style=flat-square" alt="Maven Central not configured"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License Apache-2.0"></a>
 </p>
@@ -30,6 +30,8 @@
 </p>
 
 Qenlo is a local, embedded vector store: one process owns a canonical durable record store, applies metadata filters before ranking, and runs exact search on CPU by default, with optional WGPU, USearch, and PyTorch execution paths. It is built for engineers embedding vector search directly into an application and for researchers who want to check the evidence behind any number before relying on it. Qenlo is not a distributed vector database, a hosted service, or a fastest-in-class ANN engine.
+
+Website: [a3ro-dev.github.io/qenlo](https://a3ro-dev.github.io/qenlo/) · Docs: [a3ro-dev.github.io/qenlo/docs](https://a3ro-dev.github.io/qenlo/docs/)
 
 ## Exact filtered search on one CPU (12 Dec 2026)
 
@@ -67,11 +69,11 @@ Every row below returns exact results (recall 1.000) from one embedded file. The
 
 | Language | Command |
 | --- | --- |
-| Rust | `qenlo = "0.1.0-beta.2"` in `Cargo.toml` |
-| Python | `pip install qenlo==0.1.0b2` |
-| TypeScript | `npm install @a3ro.dev/qenlo@beta` |
+| Rust | `cargo add qenlo` |
+| Python | `pip install qenlo` |
+| TypeScript | `npm install @a3ro.dev/qenlo` |
 
-Go, Kotlin, and Swift are preview SDKs — see [docs/sdks/go.md](docs/sdks/go.md), [docs/sdks/kotlin.md](docs/sdks/kotlin.md), and [docs/sdks/swift.md](docs/sdks/swift.md). Maven Central is not published; releases are tagged `sdk-v*` on [GitHub Releases](https://github.com/a3ro-dev/qenlo/releases).
+Go, Kotlin, and Swift SDKs build from source; see [docs/sdks/go.md](docs/sdks/go.md), [docs/sdks/kotlin.md](docs/sdks/kotlin.md), and [docs/sdks/swift.md](docs/sdks/swift.md). Maven Central is not published; releases are tagged `sdk-v*` on [GitHub Releases](https://github.com/a3ro-dev/qenlo/releases).
 
 ## Quick example
 
@@ -152,10 +154,10 @@ Use Qenlo when one process owns the collection, exact results are useful, metada
 
 ## Status and limits
 
-Qenlo is research-grade beta software with strong correctness, recovery, and evidence-preservation tests, but it does not establish production readiness:
+Qenlo has strong correctness, recovery, and evidence-preservation tests. These are its known limits:
 
 - no automatic CPU/GPU router has passed a held-out gate (see the table above);
-- current CPU performance is not a competitive bound on optimized CPU libraries;
+- CPU speed has been compared with optimized libraries for exact search on x86 only (see [exact filtered search](docs/results-2026-12-12-exact-filtered.md)); approximate search and ARM speed are not covered;
 - WGPU availability and performance depend on the adapter, driver, and backend;
 - concurrency, sustained mutation churn, crash schedules, and energy use need broader evaluation; and
 - mobile packaging and current-revision physical-device validation remain incomplete.

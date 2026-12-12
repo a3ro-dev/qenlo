@@ -97,9 +97,9 @@ Calculated using relative luminance formula $L = 0.2126 R_L + 0.7152 G_L + 0.072
 - **Color Mode**: `RGB` (8-bit per channel).
 - **Visual Agreement**: Renders identical layout, typography, grid rules, registration marks, and badges to `card.svg`.
 - **Factual Claims**:
-  - Badge: `RESEARCH PREVIEW`
-  - Headline: `Native vector search, in development.`
-  - Description: `Qenlo is a Rust vector-database research project for native applications.`
+  - Badge: `OPEN SOURCE`
+  - Headline: `Native vector search, exact and filtered.`
+  - Description: `Qenlo is an embedded Rust vector database for native applications.`
   - Zero unsupported benchmark claims, zero competitor references.
 
 ---
@@ -108,4 +108,4 @@ Calculated using relative luminance formula $L = 0.2126 R_L + 0.7152 G_L + 0.072
 
 1. **Trademark Clearance**: This quality assurance audit certifies technical SVG geometry, font licensing, WCAG color contrast, and offline asset integrity. It does **not** constitute legal trademark clearance or copyright registration.
 2. **Platform Controls**: Native desktop and mobile application controls may render using native OS platform fonts (e.g. Segoe UI on Windows, San Francisco on macOS/iOS) rather than IBM Plex Sans.
-3. **Research Preview Scope**: All benchmark tables and performance figures in specimen sheets are explicitly placeholders labeled *"Not yet measured"* to reflect the early prototype phase of the project.
+3. **Specimen Scope**: All benchmark tables and performance figures in specimen sheets are explicitly placeholders labeled *"Not yet measured"* because a specimen sheet is not a benchmark record.
