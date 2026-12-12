@@ -29,19 +29,19 @@ ORDER = list(NAME)
 FILTERS = ["none", "ts50", "ts10", "ts1", "user0.1", "user+ts50"]
 FILTER_LABEL = {
     "none": "No filter",
-    "ts50": "Newest 50%",
-    "ts10": "Newest 10%",
-    "ts1": "Newest 1%",
+    "ts50": "50% time window",
+    "ts10": "10% time window",
+    "ts1": "1% time window",
     "user0.1": "One user",
-    "user+ts50": "One user, newest half",
+    "user+ts50": "One user, 50% window",
 }
 FILTER_RULE = {
     "none": "every row",
-    "ts50": "timestamp in the newest half",
-    "ts10": "timestamp in the newest 10%",
-    "ts1": "timestamp in the newest 1%",
+    "ts50": "timestamp in a window holding 50% of rows",
+    "ts10": "timestamp in a window holding 10% of rows",
+    "ts1": "timestamp in a window holding 1% of rows",
     "user0.1": "user id equals one of 1,000 values",
-    "user+ts50": "one user and that user's newest half",
+    "user+ts50": "one user, with timestamp in the 50% window",
 }
 MODES = ["1t", "all", "tput"]
 MODE_LABEL = {"1t": "One query, one core", "all": "One query, all cores", "tput": "Batched throughput"}
@@ -105,7 +105,7 @@ def table_summary():
 
 
 def table_appendix(ds):
-    systems = [s for s in ORDER[1:] if any(s in c["others"] for c in cells(dataset=ds))]
+    systems = [s for s in ORDER[1:] if any(s in c["pool"] for c in cells(dataset=ds))]
     head = (
         "<tr><th>Filter</th><th>Mode</th><th class=num>Qenlo (Rust API)</th><th class=num>Qenlo (Python SDK)</th>"
         + "".join(f"<th class=num>{NAME[s]}</th>" for s in systems)
@@ -115,7 +115,7 @@ def table_appendix(ds):
     for f in FILTERS:
         for m in MODES:
             c = one(ds, f, m)
-            best = max(v["qps"] for v in c["others"].values())
+            best = max(v["qps"] for v in c["pool"].values())
             q = c["qenlo"]
             py = c["qenlo_py"]
             tds = [
@@ -124,12 +124,13 @@ def table_appendix(ds):
                 f"<td class=num>{n(py[0])}–{n(py[1])}</td>" if py else "<td class=num>·</td>",
             ]
             for s in systems:
-                v = c["others"].get(s)
+                v = c["pool"].get(s)
                 if v is None:
                     tds.append("<td class=num>·</td>")
                 else:
                     cls = " class='num best'" if v["qps"] == best else " class=num"
-                    tds.append(f"<td{cls}>{n(v['qps'])}</td>")
+                    sup = "<sup>1</sup>" if v["one_core"] else ""
+                    tds.append(f"<td{cls}>{n(v['qps'])}{sup}</td>")
             body.append("<tr>" + "".join(tds) + "</tr>")
     return f"<table class=wide><thead>{head}</thead><tbody>{''.join(body)}</tbody></table>"
 

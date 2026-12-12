@@ -240,7 +240,7 @@ const systems = [
       </figure>
 
       <h3 class="sub">Every number</h3>
-      <p class="intro">Pick a dataset and a mode. Rows go from no filter down to one user's newer half.</p>
+      <p class="intro">Pick a dataset and a mode. Rows go from no filter down to one user inside a 50% time window.</p>
       <ResultsTable />
 
       <figure class="fig">
@@ -262,7 +262,8 @@ const systems = [
             280 queries a second over every row to about 76,000 for one user's 290 rows.
           </p>
           <p class="intro">
-            FAISS scans everything and then drops what the filter excludes, so it levels off near 1,800 queries a second. usearch
+            FAISS also gets faster as the filter narrows, but it flattens out near 1,800 queries a second, about half a
+            millisecond per query, even when only 152 rows qualify. usearch
             and Qdrant Edge also skip filtered rows, which makes them the closest rivals on the user filters. They still trail by
             three to five times on one core.
           </p>
@@ -318,7 +319,7 @@ const systems = [
         <div>
           <p class="intro">
             We checked whether the result depends on AVX-512 or on calling Qenlo from Rust. A build that uses only AVX2, which
-            nearly every recent x86 CPU has, was fastest in 35 of 36 setups. It lost one, the newest 1% of NYTimes in batched
+            nearly every recent x86 CPU has, was fastest in 35 of 36 setups. It lost one, the 1% time window on NYTimes in batched
             mode, at 0.95× usearch.
           </p>
           <p class="intro">
@@ -343,7 +344,7 @@ const systems = [
         </div>
         <div>
           <dt>Filters</dt>
-          <dd>Every row gets a synthetic user id, drawn from 1,000 users, and a timestamp. The six filters are none, the newest 50%, 10% and 1% by time, one user, and one user's newer half.</dd>
+          <dd>Every row gets a synthetic user id, drawn from 1,000 users, and a timestamp. The six filters are none, time windows holding 50%, 10% and 1% of rows, one user, and one user inside the 50% window.</dd>
         </div>
         <div>
           <dt>Modes</dt>
@@ -355,7 +356,7 @@ const systems = [
         </div>
         <div>
           <dt>Machine</dt>
-          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every margin uses the slower one. Other systems get the best of two runs.</dd>
+          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every margin uses the slower one. Other systems were measured once, except usearch, which was measured twice and gets its faster run.</dd>
         </div>
         <div>
           <dt>Fairness</dt>

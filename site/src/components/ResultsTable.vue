@@ -12,6 +12,7 @@ type Cell = {
   rival: { system: string; qps: number; one_core: boolean }
   lead: number
   others: Record<string, number>
+  one_core?: string[]
 }
 const cells = results.cells as unknown as Cell[]
 
@@ -38,11 +39,11 @@ const MODES = [
 ]
 const FILTERS: Record<string, string> = {
   none: "No filter",
-  ts50: "Newest 50%",
-  ts10: "Newest 10%",
-  ts1: "Newest 1%",
+  ts50: "50% time window",
+  ts10: "10% time window",
+  ts1: "1% time window",
   "user0.1": "One user",
-  "user+ts50": "One user, newer half",
+  "user+ts50": "One user, 50% window",
 }
 
 const ds = ref("nytimes")
@@ -120,7 +121,7 @@ function best(r: Cell) {
             <td v-if="hasPy" class="num">{{ py(r.qenlo_py) }}</td>
             <template v-if="every">
               <td v-for="s in shown" :key="s" class="num" :class="{ best: s === best(r) }">
-                {{ r.others[s] != null ? qps(r.others[s]) : "·" }}
+                {{ r.others[s] != null ? qps(r.others[s]) : "·" }}<sup v-if="r.one_core?.includes(s)" title="From its one-core run">1</sup>
               </td>
             </template>
             <template v-else>
@@ -139,7 +140,7 @@ function best(r: Cell) {
       <button class="linkish" :aria-pressed="every" @click="every = !every">
         {{ every ? "Show only the fastest other system" : "Show every system" }}
       </button>
-      <p v-if="mode === 'all' && !every">
+      <p v-if="mode === 'all'">
         <sup>1</sup> In this mode each system is taken at its best, so a one-core run counts when it was faster.
       </p>
       <p v-if="every">The underlined number is the fastest other system in that row. A dot means the system was not run there.</p>

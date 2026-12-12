@@ -37,7 +37,7 @@ Qenlo is the core database. [qenlo-memory](https://github.com/a3ro-dev/qenlo-mem
 
 ## Exact filtered search on one CPU (12 Dec 2026)
 
-On a 4 vCPU Xeon at 2.1 GHz with AVX-512 VNNI and no GPU, Qenlo was the fastest of the systems tested at exact top-10 cosine search in all 36 setups: two datasets (NYTimes 290k × 256 and GloVe 1.18M × 100), six filters from none down to one user's recent rows, and three ways of running queries. Every result matched the FP64 reference distance for distance. The other systems were FAISS flat, usearch exact search, Qdrant 1.20 over gRPC, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy, each at the best exact setting I could find.
+On a 4 vCPU Xeon at 2.1 GHz with AVX-512 VNNI and no GPU, Qenlo was the fastest of the systems tested at exact top-10 cosine search in all 36 setups: two datasets (NYTimes 290k × 256 and GloVe 1.18M × 100), six filters from none down to one user inside a time window, and three ways of running queries. Every result matched the FP64 reference distance for distance. The other systems were FAISS flat, usearch exact search, Qdrant 1.20 over gRPC, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy, each at the best exact setting I could find.
 
 ![Qenlo's lead over the fastest other system in each of the 36 setups](docs/img/exact-filtered-speedup.png)
 

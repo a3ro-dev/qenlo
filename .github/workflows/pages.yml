@@ -14,6 +14,7 @@ on:
       - 'assets/**'
       - 'QENLO-BENCHMARK-PAPER.pdf'
       - 'paper/benchmark/**'
+      - 'paper/archive/**'
       - 'llms.txt'
       - 'llms-full.txt'
       - '.well-known/**'
@@ -63,6 +64,8 @@ jobs:
           mkdir -p _site
           cp -r site/dist/. _site/
           cp QENLO-BENCHMARK-PAPER.pdf privacy.html terms.html cookies.html refund.html .nojekyll _site/
+          # The old research-paper address keeps working; it now serves the archived kernel paper.
+          cp paper/archive/qenlo-kernel-paper-2026-10.pdf _site/QENLO-RESEARCH-PAPER.pdf
           cp -r docs assets _site/
           mkdir -p _site/paper
           cp -r paper/benchmark/index.html paper/benchmark/figures paper/benchmark/fonts _site/paper/

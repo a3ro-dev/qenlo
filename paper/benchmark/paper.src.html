@@ -181,7 +181,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 </div>
 
 <h3><span class="num">2.6</span>Hardware and procedure</h3>
-<p>All runs used one cloud machine with a 4 vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI, 15 GB of RAM, no GPU and Linux. The four vCPUs are most likely two physical cores with two hyperthreads each. Run-to-run noise on this machine reached about 30%, so we ran everything more than once. Each competing system is reported at its best result over two runs, labelled r4 and r5 in the raw data; their code did not change between them. Qenlo is reported over two runs of its final code (r7). When we compute a lead, we divide Qenlo's slower run by the other system's faster one. The other systems were driven from Python. Qenlo was driven both from Rust and from its Python SDK.</p>
+<p>All runs used one cloud machine with a 4 vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI, 15 GB of RAM, no GPU and Linux. The four vCPUs are most likely two physical cores with two hyperthreads each. Run-to-run noise on this machine reached about 30%, so Qenlo was run twice on its final code (r7) and is reported as a range. The other systems were measured once, in the run labelled r4 in the raw data. usearch was measured again in r5 with the same code, and its faster run is used. A single run can come out low on this machine, so some rival figures may understate what those systems can do by up to about 30%. The smallest lead below, 1.9×, is wider than that. When we compute a lead, we divide Qenlo's slower run by the other system's faster one. The other systems were driven from Python. Qenlo was driven both from Rust and from its Python SDK.</p>
 
 <h2><span class="num">3</span>Results</h2>
 
@@ -198,7 +198,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <!--TABLE:summary-->
 </div>
 
-<p>The smallest lead, 1.9×, came in batched throughput on NYTimes with the narrowest filter, one user's newest half (152 rows). There Qenlo answered 402,840 queries per second and usearch 206,867, with usearch searching rows that had been copied out for it in advance. The largest leads, 12 to 13×, came in the all-cores column with broad filters. Most of the other systems do not split a single query across cores, so in that column Qenlo's main competition was Qdrant over gRPC and FAISS's one-core result. Section 5 comes back to this.</p>
+<p>The smallest lead, 1.9×, came in batched throughput on NYTimes with the narrowest filter, one user inside the 50% time window (152 rows). There Qenlo answered 402,840 queries per second and usearch 206,867, with usearch searching rows that had been copied out for it in advance. The largest leads, 12 to 13×, came in the all-cores column with broad filters. Most of the other systems do not split a single query across cores, so in that column Qenlo's main competition was Qdrant over gRPC and FAISS's one-core result. Section 5 comes back to this.</p>
 
 <p>The runner-up changes from setup to setup. Five different systems finished second at least once: usearch in 13 setups, Qdrant over gRPC in 8, FAISS in 7, Qdrant Edge in 6 and NumPy in 2. No single system was a consistent second; each does well in a different part of the space. Qenlo was first in all of it.</p>
 
@@ -239,7 +239,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <p><i>Memory.</i> Qenlo stores every row as padded FP32 and as int8 codes, and keeps the codes in two layouts, one for single queries and one for batches. For <i>d</i> dimensions that is about 6<i>d</i> bytes per row, against 4<i>d</i> for a plain float index such as FAISS flat.</p>
 
-<p><i>API overhead and hardware.</i> Figure 6 asks whether the result depends on Qenlo's Rust API or on AVX-512. Through the Python SDK, one call per query, Qenlo was still first in all 12 setups it ran, with a smallest lead of 1.35×. Each SDK call adds about 15 microseconds, which matters only when the search itself takes a few microseconds. A build limited to AVX2, without the AVX-512 instructions, was first in 35 of 36 setups. It lost one, batched throughput on NYTimes with the newest 1% of rows, where it reached 0.95× of usearch.</p>
+<p><i>API overhead and hardware.</i> Figure 6 asks whether the result depends on Qenlo's Rust API or on AVX-512. Through the Python SDK, one call per query, Qenlo was still first in all 12 setups it ran, with a smallest lead of 1.35×. Each SDK call adds about 15 microseconds, which matters only when the search itself takes a few microseconds. A build limited to AVX2, without the AVX-512 instructions, was first in 35 of 36 setups. It lost one, batched throughput on NYTimes with the 1% time window, where it reached 0.95× of usearch.</p>
 
 <figure class="wide">
 <div class="scroll"><img src="figures/fig6-robustness.svg" alt="Dot plot of Qenlo's speed relative to the fastest other system for three variants: the main AVX-512 build, an AVX2-only build, and the Python SDK."></div>
@@ -261,7 +261,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p>These results describe one machine, two datasets and one kind of query. Several limits are worth stating plainly.</p>
 <p><i>One machine.</i> Everything ran on a 4 vCPU x86 cloud machine with AVX-512. We make no claim about ARM, about larger servers or about GPUs. Qenlo's ARM build passes its tests under emulation, but we have not measured its speed.</p>
 <p><i>Exact search only.</i> Approximate indexes answer unfiltered queries far faster than any exact scan when some loss of recall is acceptable. This report does not compare against them, and its results say nothing about which system is fastest at approximate search.</p>
-<p><i>Two choices favour Qenlo.</i> First, the Rust API rows skip the Python call that every other system pays per query. The Python SDK rows remove that advantage, and Qenlo still won every setup they cover. Second, the machine was quieter during Qenlo's final runs (r7) than during the competitors' runs (r4 and r5). Earlier Qenlo runs (r6), taken under the same noise as r4 and r5, were also first in all 36 setups.</p>
+<p><i>Two choices favour Qenlo.</i> First, the Rust API rows skip the Python call that every other system pays per query. The Python SDK rows remove that advantage, and Qenlo still won every setup they cover. Second, the machine was quieter during Qenlo's final runs (r7) than during the competitors' runs (r4, and r5 for usearch). Earlier Qenlo runs (r6), taken under the same noise, were also first in all 36 setups.</p>
 <p><i>The all-cores column is the weakest.</i> FAISS was not run with one query spread over all cores, so its one-core result stands in for it there. The 12× and 13× leads in that column are against Qdrant over gRPC, which pays a network round trip, and against FAISS on one core. A multi-threaded FAISS run could narrow those leads.</p>
 <p><i>Synthetic metadata.</i> User ids and timestamps were generated, not taken from real usage. Real data can cluster in ways that help or hurt particular filter implementations.</p>
 <p><i>Noise.</i> Run-to-run noise on this machine reached about 30%. The smallest lead, 1.9×, is well outside that range, but individual cells could move by that much on a rerun.</p>
@@ -284,7 +284,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <section class="appendix">
 <h2>Appendix A. Full results</h2>
-<p>Queries per second for every system and setup, higher is better. Qenlo shows the range over its two final runs; the other systems show their best of two runs. The underlined figure is the fastest system other than Qenlo. A dot means the system does not offer that mode or was not run in it.</p>
+<p>Queries per second for every system and setup, higher is better. Qenlo shows the range over its two final runs. The other systems show their single run, or the faster of two for usearch. The underlined figure is the fastest system other than Qenlo, the one each lead is measured against. A superscript 1 in the all-cores rows marks a figure taken from that system's one-core run, because it was faster than its own all-cores run. A dot means the system does not offer that mode or was not run in it.</p>
 <div class="tablebox split">
 <div class="caption"><b>Table A1.</b> NYTimes, 289,761 × 256.</div>
 <!--TABLE:appendix-nytimes-->
@@ -295,7 +295,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 </div>
 </section>
 
-<footer>Figures use a colour-blind-safe palette; every chart's numbers also appear in a table. Text set in Source Serif 4 and Inter. The code is under the Apache 2.0 license.</footer>
+<footer>Figures use a colour-blind-safe palette. The numbers behind Figures 1 to 3 and 5 are in the tables and appendix, and every figure is drawn from data.json in the repository. Text set in Source Serif 4 and Inter. The code is under the Apache 2.0 license.</footer>
 
 </main>
 </body>

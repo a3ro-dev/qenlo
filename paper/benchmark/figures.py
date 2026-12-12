@@ -51,11 +51,11 @@ MARK = {k: m for k, _, _, m in SYSTEMS}
 FILTERS = ["none", "ts50", "ts10", "ts1", "user0.1", "user+ts50"]
 FILTER_LABEL = {
     "none": "No filter",
-    "ts50": "Newest 50%",
-    "ts10": "Newest 10%",
-    "ts1": "Newest 1%",
+    "ts50": "50% window",
+    "ts10": "10% window",
+    "ts1": "1% window",
     "user0.1": "One user (0.1%)",
-    "user+ts50": "User, newest half",
+    "user+ts50": "User, 50% window",
 }
 MODES = ["1t", "all", "tput"]
 MODE_LABEL = {"1t": "One query, one core", "all": "One query, all cores", "tput": "Batched throughput"}

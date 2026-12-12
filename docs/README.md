@@ -18,7 +18,7 @@ Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
 
 In an open benchmark of exact top-10 search on one 4-vCPU Intel Xeon with AVX-512, Qenlo was the fastest of nine systems in all 36 setups: two datasets, six filters and three ways of running queries. Its smallest margin over the next system was 1.9×, its median 4.3×, and every answer matched a float64 reference. FAISS loads data faster, and an HNSW index is faster when some missed neighbours are acceptable.
 
-Read the [benchmark paper](../paper/ ':ignore') for the design, every result and the limits, or the [results doc](results-2026-12-12-exact-filtered.md) for the raw tables. Older comparisons on other machines, losses included, are on the [highlights page](highlights.md).
+Read the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/ ':ignore') for the design, every result and the limits, or the [results doc](results-2026-12-12-exact-filtered.md) for the raw tables. Older comparisons on other machines, losses included, are on the [highlights page](highlights.md).
 
 ## Qenlo and qenlo-memory
 
@@ -45,4 +45,4 @@ Full notes are in the [changelog](https://github.com/a3ro-dev/qenlo/blob/main/CH
 
 ## Research
 
-Qenlo ships with its evidence. The [benchmark paper](../paper/ ':ignore') compares Qenlo with eight other systems on exact filtered search, and the older [GPU kernel paper](https://github.com/a3ro-dev/qenlo/blob/main/paper/archive/qenlo-kernel-paper-2026-10.pdf) studies GPU power states. The [benchmark protocol](benchmark-protocol.md), [measured results](results-2026-08-28.md) and [verification record](verification.md) say exactly what was run, where, and what it does not show.
+Qenlo ships with its evidence. The [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/ ':ignore') compares Qenlo with eight other systems on exact filtered search, and the older [GPU kernel paper](https://github.com/a3ro-dev/qenlo/blob/main/paper/archive/qenlo-kernel-paper-2026-10.pdf) studies GPU power states. The [benchmark protocol](benchmark-protocol.md), [measured results](results-2026-08-28.md) and [verification record](verification.md) say exactly what was run, where, and what it does not show.

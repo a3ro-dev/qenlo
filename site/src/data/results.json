@@ -23,7 +23,8 @@
     "qdrant-edge": 30.4,
     "sqlite-vec": 9.7,
     "lancedb": 3.9
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -46,8 +47,20 @@
    "lead": 13.23517382413088,
    "others": {
     "qdrant-edge": 30.8,
-    "qdrant-grpc": 48.9
-   }
+    "qdrant-grpc": 48.9,
+    "faiss-flat": 38.1,
+    "usearch-exact": 13.4,
+    "numpy-1thread": 45.8,
+    "sqlite-vec": 9.7,
+    "lancedb": 3.9
+   },
+   "one_core": [
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -70,7 +83,8 @@
     "usearch-exact": 108.9,
     "qdrant-edge": 110.0,
     "qdrant-grpc": 327.3
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -95,7 +109,8 @@
     "qdrant-edge": 34.3,
     "sqlite-vec": 11.6,
     "lancedb": 3.2
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -117,9 +132,22 @@
    },
    "lead": 12.034090909090908,
    "others": {
-    "qdrant-edge": 31.7,
-    "qdrant-grpc": 61.6
-   }
+    "qdrant-edge": 34.3,
+    "qdrant-grpc": 61.6,
+    "faiss-flat": 58.3,
+    "usearch-exact": 27.9,
+    "numpy-1thread": 17.5,
+    "sqlite-vec": 11.6,
+    "lancedb": 3.2
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -142,7 +170,8 @@
     "usearch-exact": 231.1,
     "qdrant-edge": 193.0,
     "qdrant-grpc": 491.4
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -167,7 +196,8 @@
     "qdrant-edge": 258.4,
     "sqlite-vec": 16.9,
     "lancedb": 3.5
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -189,9 +219,22 @@
    },
    "lead": 4.085951607078369,
    "others": {
-    "qdrant-edge": 233.0,
-    "qdrant-grpc": 252.8
-   }
+    "qdrant-edge": 258.4,
+    "qdrant-grpc": 252.8,
+    "faiss-flat": 276.9,
+    "usearch-exact": 191.1,
+    "numpy-1thread": 178.9,
+    "sqlite-vec": 16.9,
+    "lancedb": 3.5
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -214,7 +257,8 @@
     "usearch-exact": 1095.6,
     "qdrant-edge": 882.3,
     "qdrant-grpc": 1533.9
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -239,7 +283,8 @@
     "qdrant-edge": 2009.9,
     "sqlite-vec": 20.7,
     "lancedb": 3.7
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -261,9 +306,22 @@
    },
    "lead": 4.349619384048957,
    "others": {
-    "qdrant-edge": 1747.7,
-    "qdrant-grpc": 556.7
-   }
+    "qdrant-edge": 2009.9,
+    "qdrant-grpc": 556.7,
+    "faiss-flat": 876.2,
+    "usearch-exact": 1652.9,
+    "numpy-1thread": 1526.3,
+    "sqlite-vec": 20.7,
+    "lancedb": 3.7
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -286,7 +344,8 @@
     "usearch-exact": 12961.8,
     "qdrant-edge": 7676.8,
     "qdrant-grpc": 3354.9
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -311,7 +370,8 @@
     "qdrant-edge": 20987.9,
     "sqlite-vec": 23.3,
     "lancedb": 3.7
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -333,9 +393,22 @@
    },
    "lead": 3.911110687586657,
    "others": {
-    "qdrant-edge": 8748.6,
-    "qdrant-grpc": 715.3
-   }
+    "qdrant-edge": 20987.9,
+    "qdrant-grpc": 715.3,
+    "faiss-flat": 1312.6,
+    "usearch-exact": 16880.6,
+    "numpy-1thread": 11853.1,
+    "sqlite-vec": 23.3,
+    "lancedb": 3.7
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -358,7 +431,8 @@
     "usearch-exact": 114634.1,
     "qdrant-edge": 32862.9,
     "qdrant-grpc": 3461.6
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -383,7 +457,8 @@
     "qdrant-edge": 25560.4,
     "sqlite-vec": 24.7,
     "lancedb": 3.7
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "nytimes",
@@ -405,9 +480,22 @@
    },
    "lead": 4.761643776654699,
    "others": {
-    "qdrant-edge": 8952.9,
-    "qdrant-grpc": 644.5
-   }
+    "qdrant-edge": 25560.4,
+    "qdrant-grpc": 644.5,
+    "faiss-flat": 1800.4,
+    "usearch-exact": 27879.7,
+    "numpy-1thread": 15606.9,
+    "sqlite-vec": 24.7,
+    "lancedb": 3.7
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "nytimes",
@@ -430,7 +518,8 @@
     "usearch-exact": 206866.6,
     "qdrant-edge": 35835.0,
     "qdrant-grpc": 3462.0
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -456,7 +545,8 @@
     "duckdb": 4.6,
     "sqlite-vec": 5.8,
     "lancedb": 2.6
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -478,9 +568,24 @@
    },
    "lead": 7.92887029288703,
    "others": {
-    "qdrant-edge": 13.1,
-    "qdrant-grpc": 23.9
-   }
+    "qdrant-edge": 14.0,
+    "qdrant-grpc": 23.9,
+    "faiss-flat": 17.3,
+    "usearch-exact": 6.2,
+    "numpy-1thread": 20.2,
+    "duckdb": 4.6,
+    "sqlite-vec": 5.8,
+    "lancedb": 2.6
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "usearch-exact",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb"
+   ]
   },
   {
    "dataset": "glove",
@@ -503,7 +608,8 @@
     "qdrant-edge": 34.1,
     "qdrant-grpc": 124.4,
     "usearch-exact": 42.6
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -529,7 +635,8 @@
     "sqlite-vec": 5.9,
     "lancedb": 2.3,
     "usearch-exact": 12.2
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -551,9 +658,24 @@
    },
    "lead": 12.145631067961164,
    "others": {
-    "qdrant-edge": 8.5,
-    "qdrant-grpc": 17.4
-   }
+    "qdrant-edge": 9.7,
+    "qdrant-grpc": 17.4,
+    "faiss-flat": 20.6,
+    "numpy-1thread": 8.0,
+    "duckdb": 4.7,
+    "sqlite-vec": 5.9,
+    "lancedb": 2.3,
+    "usearch-exact": 12.2
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb",
+    "usearch-exact"
+   ]
   },
   {
    "dataset": "glove",
@@ -576,7 +698,8 @@
     "qdrant-edge": 61.6,
     "qdrant-grpc": 178.3,
     "usearch-exact": 88.5
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -602,7 +725,8 @@
     "sqlite-vec": 7.6,
     "lancedb": 2.6,
     "usearch-exact": 63.4
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -624,9 +748,24 @@
    },
    "lead": 4.541069100391134,
    "others": {
-    "qdrant-edge": 41.8,
-    "qdrant-grpc": 76.7
-   }
+    "qdrant-edge": 49.2,
+    "qdrant-grpc": 76.7,
+    "faiss-flat": 42.1,
+    "numpy-1thread": 38.4,
+    "duckdb": 9.3,
+    "sqlite-vec": 7.6,
+    "lancedb": 2.6,
+    "usearch-exact": 63.4
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb",
+    "usearch-exact"
+   ]
   },
   {
    "dataset": "glove",
@@ -649,7 +788,8 @@
     "qdrant-edge": 278.9,
     "qdrant-grpc": 744.9,
     "usearch-exact": 417.2
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -675,7 +815,8 @@
     "sqlite-vec": 8.9,
     "lancedb": 2.8,
     "usearch-exact": 574.9
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -697,9 +838,24 @@
    },
    "lead": 2.4340574632095304,
    "others": {
-    "qdrant-edge": 694.0,
-    "qdrant-grpc": 441.0
-   }
+    "qdrant-edge": 713.5,
+    "qdrant-grpc": 441.0,
+    "faiss-flat": 232.1,
+    "numpy-1thread": 695.3,
+    "duckdb": 65.0,
+    "sqlite-vec": 8.9,
+    "lancedb": 2.8,
+    "usearch-exact": 574.9
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb",
+    "usearch-exact"
+   ]
   },
   {
    "dataset": "glove",
@@ -722,7 +878,8 @@
     "qdrant-edge": 2661.6,
     "qdrant-grpc": 2743.3,
     "usearch-exact": 6239.4
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -748,7 +905,8 @@
     "sqlite-vec": 12.0,
     "lancedb": 2.7,
     "usearch-exact": 5614.9
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -770,9 +928,24 @@
    },
    "lead": 4.6756487203690185,
    "others": {
-    "qdrant-edge": 2986.4,
-    "qdrant-grpc": 617.5
-   }
+    "qdrant-edge": 4456.9,
+    "qdrant-grpc": 617.5,
+    "faiss-flat": 321.5,
+    "numpy-1thread": 3167.5,
+    "duckdb": 134.3,
+    "sqlite-vec": 12.0,
+    "lancedb": 2.7,
+    "usearch-exact": 5614.9
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb",
+    "usearch-exact"
+   ]
   },
   {
    "dataset": "glove",
@@ -795,7 +968,8 @@
     "qdrant-edge": 14113.4,
     "qdrant-grpc": 4148.8,
     "usearch-exact": 40321.3
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -821,7 +995,8 @@
     "sqlite-vec": 13.1,
     "lancedb": 2.7,
     "usearch-exact": 10608.2
-   }
+   },
+   "one_core": []
   },
   {
    "dataset": "glove",
@@ -843,9 +1018,24 @@
    },
    "lead": 4.871297675383193,
    "others": {
-    "qdrant-edge": 4307.8,
-    "qdrant-grpc": 634.0
-   }
+    "qdrant-edge": 7516.2,
+    "qdrant-grpc": 634.0,
+    "faiss-flat": 305.0,
+    "numpy-1thread": 4448.0,
+    "duckdb": 130.3,
+    "sqlite-vec": 13.1,
+    "lancedb": 2.7,
+    "usearch-exact": 10608.2
+   },
+   "one_core": [
+    "qdrant-edge",
+    "faiss-flat",
+    "numpy-1thread",
+    "duckdb",
+    "sqlite-vec",
+    "lancedb",
+    "usearch-exact"
+   ]
   },
   {
    "dataset": "glove",
@@ -868,7 +1058,8 @@
     "qdrant-edge": 20145.6,
     "qdrant-grpc": 4114.2,
     "usearch-exact": 77847.7
-   }
+   },
+   "one_core": []
   }
  ],
  "summary": {
