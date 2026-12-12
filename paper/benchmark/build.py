@@ -12,7 +12,7 @@ import pathlib
 import statistics
 
 HERE = pathlib.Path(__file__).resolve().parent
-DATA = json.loads((HERE / "build/data.json").read_text())
+DATA = json.loads((HERE / "build/data.json").read_text(encoding="utf-8"))
 
 NAME = {
     "qenlo": "Qenlo",
@@ -150,7 +150,7 @@ def table_ingest():
 
 
 def main():
-    src = (HERE / "paper.src.html").read_text()
+    src = (HERE / "paper.src.html").read_text(encoding="utf-8")
     for marker, html in {
         "<!--TABLE:datasets-->": table_datasets(),
         "<!--TABLE:summary-->": table_summary(),
@@ -160,7 +160,7 @@ def main():
     }.items():
         assert marker in src, marker
         src = src.replace(marker, f"<div class=table-wrap>{html}</div>")
-    (HERE / "index.html").write_text(src)
+    (HERE / "index.html").write_text(src, encoding="utf-8")
     print("wrote", HERE / "index.html")
 
 

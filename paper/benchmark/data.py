@@ -35,7 +35,7 @@ def column(system, mode):
 
 
 def main():
-    rows = [json.loads(line) for line in SRC.open()]
+    rows = [json.loads(line) for line in SRC.open(encoding="utf-8")]
     cells = collections.defaultdict(lambda: {"qenlo": [], "qenlo_py": [], "qenlo_avx2": [], "others": {}})
     eligible, ingest = {}, collections.defaultdict(dict)
     for r in rows:
