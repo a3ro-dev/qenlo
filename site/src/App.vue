@@ -17,12 +17,29 @@ const install = [
   { id: "ts", label: "TypeScript", code: "npm install @a3ro.dev/qenlo" },
 ]
 const cmd = ref(install[1].id)
+const cmdTabs = ref<HTMLButtonElement[]>([])
+function pickCmd(id: string) {
+  cmd.value = id
+  copied.value = false
+}
+function cmdKey(e: KeyboardEvent, i: number) {
+  const n = install.length
+  const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1
+  if (next < 0) return
+  e.preventDefault()
+  pickCmd(install[next].id)
+  cmdTabs.value[next]?.focus()
+}
 const copied = ref(false)
+let copiedTimer = 0
 async function copyCmd() {
+  const id = cmd.value
   try {
-    await navigator.clipboard.writeText(install.find((i) => i.id === cmd.value)!.code)
+    await navigator.clipboard.writeText(install.find((i) => i.id === id)!.code)
+    if (cmd.value !== id) return
     copied.value = true
-    setTimeout(() => (copied.value = false), 1400)
+    clearTimeout(copiedTimer)
+    copiedTimer = window.setTimeout(() => (copied.value = false), 1400)
   } catch {
     /* ignore */
   }
@@ -134,10 +151,24 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
           <a class="btn ghost" href="#benchmarks">See the numbers</a>
         </div>
         <div class="cmd" role="group" aria-label="Install command">
-          <div class="cmd-tabs">
-            <button v-for="i in install" :key="i.id" :class="{ on: cmd === i.id }" @click="cmd = i.id">{{ i.label }}</button>
+          <div class="cmd-tabs" role="tablist" aria-label="Language">
+            <button
+              v-for="(i, n) in install"
+              :key="i.id"
+              ref="cmdTabs"
+              :id="`install-tab-${i.id}`"
+              role="tab"
+              :aria-selected="cmd === i.id"
+              aria-controls="install-panel"
+              :tabindex="cmd === i.id ? 0 : -1"
+              :class="{ on: cmd === i.id }"
+              @click="pickCmd(i.id)"
+              @keydown="cmdKey($event, n)"
+            >
+              {{ i.label }}
+            </button>
           </div>
-          <div class="cmd-line">
+          <div id="install-panel" class="cmd-line" role="tabpanel" :aria-labelledby="`install-tab-${cmd}`">
             <code><span class="prompt">$</span> {{ install.find((i) => i.id === cmd)!.code }}</code>
             <button class="copy" @click="copyCmd">{{ copied ? "Copied" : "Copy" }}</button>
           </div>

@@ -39,12 +39,12 @@ const groups = computed(() =>
 <template>
   <div class="board">
     <div class="chips" role="group" aria-label="Dataset">
-      <button v-for="d in DATASETS" :key="d.id" :class="{ on: dataset === d.id }" @click="pick('d', d.id)">
+      <button v-for="d in DATASETS" :key="d.id" :class="{ on: dataset === d.id }" :aria-pressed="dataset === d.id" @click="pick('d', d.id)">
         {{ d.label }} <small>{{ d.shape }}</small>
       </button>
     </div>
     <div class="chips" role="group" aria-label="Mode">
-      <button v-for="m in MODES" :key="m.id" :class="{ on: mode === m.id }" @click="pick('m', m.id)">{{ m.label }}</button>
+      <button v-for="m in MODES" :key="m.id" :class="{ on: mode === m.id }" :aria-pressed="mode === m.id" @click="pick('m', m.id)">{{ m.label }}</button>
     </div>
 
     <div class="groups">

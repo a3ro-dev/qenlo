@@ -4,6 +4,7 @@ import type { RasterBuffer } from "../dither-kit/engine/raster"
 import { hash21, fbm } from "../dither-kit/engine/noise"
 import { paintWaves } from "../dither-kit/engine/waves"
 import type { Rgb } from "../dither-kit/engine/palette"
+import { reducedMotion } from "./loop"
 
 export const BLUE: Rgb = [58, 142, 230]
 export const DEEP: Rgb = [24, 62, 120]
@@ -108,7 +109,7 @@ export function scanPoster(buf: RasterBuffer, t: number, m: number[][], p: Point
 /** A horizontal bar that grows to `frac` of the width over the first second after `since`. */
 export function bar(frac: number, color: Rgb, since: () => number) {
   return (buf: RasterBuffer, _t: number, m: number[][]) => {
-    const grow = ease((performance.now() - since()) / 900)
+    const grow = reducedMotion.value ? 1 : ease((performance.now() - since()) / 900)
     const w = Math.max(1, Math.round(buf.width * frac * grow))
     for (let y = 0; y < buf.height; y++) {
       for (let x = 0; x < w; x++) {

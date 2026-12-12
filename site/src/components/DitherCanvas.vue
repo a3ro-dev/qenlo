@@ -54,16 +54,21 @@ function resize() {
 
 function tick(now: number) {
   if (!buf || !ctx || !image || !visible) return
-  const moving = !reducedMotion && (props.animate || now < holdUntil)
+  const moving = !reducedMotion.value && (props.animate || now < holdUntil)
   if (!moving && !dirty) return
   // reduced motion: one settled frame, painted as if the animation had run for a while
-  const t = reducedMotion ? 60 : (now - start) / 1000
+  const t = reducedMotion.value ? 60 : (now - start) / 1000
   buf.data.fill(0)
   props.paint(buf, t, BAYER4, pointer)
   image.data.set(buf.data)
   ctx.putImageData(image, 0, 0)
   dirty = false
 }
+
+// a settled frame when the motion setting changes mid-visit
+watch(reducedMotion, () => {
+  dirty = true
+})
 
 watch(
   () => props.version,
