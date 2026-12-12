@@ -27,25 +27,24 @@ def main() -> int:
     }
 
     assert npm_version == version
-    channel = version.split("-")[1].split(".")[0] if "-" in version else "latest"
     assert py_version == version.replace("-alpha.", "a").replace("-beta.", "b").replace("-rc.", "rc")
     assert f'qenlo = "{version}"' in docs["docs/sdks/rust.md"]
     assert f'qenlo=={py_version}' in docs["docs/sdks/python.md"]
     assert "match_record.score" not in docs["docs/sdks/rust.md"]
     assert "match_record.distance" in docs["docs/sdks/rust.md"]
-    assert f"@a3ro.dev/qenlo@{channel}" in docs["docs/sdks/typescript.md"]
+    assert "npm install @a3ro.dev/qenlo" in docs["docs/sdks/typescript.md"]
     assert "Rust (supported)" in docs["docs/feature-matrix.md"]
     assert "Python (supported)" in docs["docs/feature-matrix.md"]
     assert "TypeScript (supported)" in docs["docs/feature-matrix.md"]
     for language in ("Go", "Kotlin/JVM", "Swift"):
-        assert f"{language} (preview)" in docs["docs/feature-matrix.md"]
+        assert f"{language} (source build)" in docs["docs/feature-matrix.md"]
     assert '.package(url: "https://github.com/a3ro-dev/qenlo.git"' not in docs["docs/sdks/swift.md"]
     sdk_readmes = {
         path.parent.name: path.read_text(encoding="utf-8")
         for path in (ROOT / "sdk").glob("*/README.md")
     }
     assert f'qenlo=={py_version}' in sdk_readmes["python"]
-    assert f"@a3ro.dev/qenlo@{channel}" in sdk_readmes["typescript"]
+    assert "npm install @a3ro.dev/qenlo" in sdk_readmes["typescript"]
     assert "mavenCentral()" not in sdk_readmes["kotlin"]
     assert '.package(url: "https://github.com/a3ro-dev/qenlo.git"' not in sdk_readmes["apple"]
     for text in sdk_readmes.values():
@@ -64,7 +63,7 @@ def main() -> int:
     for path in (ROOT / "llms-full.txt", ROOT / "docs/llms-full.txt"):
         assert path.read_text(encoding="utf-8") == expected_full, f"stale {path}"
 
-    print(f"documentation matches {version}; supported and preview tiers are explicit")
+    print(f"documentation matches {version}; supported and source-build tiers are explicit")
     return 0
 
 

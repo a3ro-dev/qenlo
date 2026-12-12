@@ -4,7 +4,7 @@
 
 Qenlo is a local-first, embedded vector store for durable exact retrieval over metadata-filtered collections. It gives an application one canonical record store and several optional execution paths without requiring a database server.
 
-Qenlo is research-grade beta software. Product copy must not present benchmark observations as universal performance claims or imply production validation that has not happened.
+Product copy may lead with measured results, such as state of the art for embedded exact filtered search, but every claim must state its scope, link its evidence and list where Qenlo loses. Copy must not present benchmark observations as universal performance claims or imply production validation that has not happened.
 
 ## Primary users
 

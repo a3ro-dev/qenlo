@@ -1,4 +1,4 @@
-# Qenlo Swift SDK (preview: macOS & iOS)
+# Qenlo Swift SDK (macOS and iOS, source build)
 
 Type-safe Swift bindings for **Qenlo** — the embedded, durable vector database written in Rust.
 

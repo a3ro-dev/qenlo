@@ -42,7 +42,7 @@ Use a new path for `create`. Collections larger than the default admission limit
 ## Python
 
 ```bash
-pip install "qenlo==0.1.0b2"
+pip install qenlo
 ```
 
 ```python
@@ -58,7 +58,7 @@ with Collection.memory(dimension=3) as db:
 ## TypeScript
 
 ```bash
-npm install @a3ro.dev/qenlo@beta
+npm install @a3ro.dev/qenlo
 ```
 
 ```typescript

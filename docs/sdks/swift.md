@@ -1,4 +1,4 @@
-# Swift SDK (preview)
+# Swift SDK (source build)
 
 Swift bindings over the shared C ABI for macOS 13+ and iOS 16+.
 
