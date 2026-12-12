@@ -1517,7 +1517,8 @@ impl CollectionState {
                     Mutation::Delete(id) => CoreMutation::Delete(*id),
                 })
                 .collect::<Vec<_>>();
-            self.store.validate_batch(&core_mutations)?;
+            // Validated, normalized and quantized once; applied after the write-ahead log below.
+            let prepared = self.store.prepare(&core_mutations)?;
             let added = core_mutations
                 .iter()
                 .filter(|mutation| matches!(mutation, CoreMutation::Add { .. }))
@@ -1552,7 +1553,7 @@ impl CollectionState {
                 Measurement::unavailable("in-memory collection")
             };
             let previous_generation = self.store.generation();
-            self.store.apply_batch(&core_mutations)?;
+            self.store.apply_prepared(prepared)?;
             if self.path.is_some() {
                 self.durable_generation = Some(self.store.generation());
             }
@@ -2607,7 +2608,7 @@ mod tests {
             let path = temp_dir("options");
             let config = CollectionConfig::cpu_exact(2);
             let options = StorageOptions {
-                // One 2D row (616 admitted bytes) fits; two rows do not.
+                // One 2D row (628 admitted bytes) fits; two rows do not.
                 max_load_bytes: 700,
             };
             let collection = Collection::create_with_options(&path, config.clone(), options)
@@ -2641,7 +2642,7 @@ mod tests {
             let collection = Collection::new_with_options(
                 CollectionConfig::cpu_exact(2),
                 StorageOptions {
-                    // One 2D row (616 admitted bytes) fits; two rows do not.
+                    // One 2D row (628 admitted bytes) fits; two rows do not.
                     max_load_bytes: 700,
                 },
             )

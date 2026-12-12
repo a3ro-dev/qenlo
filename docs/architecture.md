@@ -74,10 +74,13 @@ sudden-power-loss durability is not claimed. CRC32 is not authentication.
 
 The default `StorageOptions::max_load_bytes` is 512 MiB. Both read and durable
 write admission check snapshot size and the estimate
-`rows * (32 + 32 * ceil(dimension / 8) + 512)` with checked arithmetic. Each
-vector is held once, in a single 32-byte-aligned buffer padded to eight floats per
-row that exact CPU search scans directly, beside a 32-byte metadata row; the final
-512 bytes per row allow for metadata indexes and bookkeeping. This estimate includes tombstones, does not measure resident set size (RSS), and does
+`rows * (32 + 32 * ceil(dimension / 8) + 2 * 16 * ceil(dimension / 16) + 20 + 512)`
+with checked arithmetic. Each vector is held once, in a single 32-byte-aligned buffer
+padded to eight floats per row that exact CPU search scans directly, beside a 32-byte
+metadata row. Its int8 screening codes are derived from that row and held in two
+layouts (row-major, and interleaved 16-row blocks), each padded to 16 bytes, with a
+12-byte scale and an 8-byte timestamp column entry; the codes are never persisted. The
+final 512 bytes per row allow for metadata indexes and bookkeeping. This estimate includes tombstones, does not measure resident set size (RSS), and does
 not pre-reserve memory. The host supplies options on create or open; they are not a
 persisted machine policy.
 

@@ -17,15 +17,15 @@
     "large_payload_behavior": "use existing manifest/sidecar reference where known; otherwise hash=null and hash_status=skipped_large_payload"
   },
   "summary": {
-    "file_count": 5538,
-    "bytes": 2566902530,
+    "file_count": 5544,
+    "bytes": 2567173428,
     "cohort_file_counts": {
       "a6000_provider_approximate": 41,
       "a6000_strict_gate": 32,
       "a6000_synthetic": 11,
       "android_device_lab": 2,
       "benchmark_results_mirrors": 35,
-      "benchmarks": 54,
+      "benchmarks": 60,
       "eligibility_ablation": 3,
       "gpu_tuning": 44,
       "historical_processed": 154,
@@ -44,7 +44,7 @@
       "a6000_synthetic": 397657,
       "android_device_lab": 3407,
       "benchmark_results_mirrors": 10301318,
-      "benchmarks": 136674,
+      "benchmarks": 407572,
       "eligibility_ablation": 15276350,
       "gpu_tuning": 80090,
       "historical_processed": 2766064,
@@ -4786,6 +4786,66 @@
       "type": "text_or_machine_readable",
       "cohort": "intel_arc_device_lab",
       "sha256": "36412a848a04934b154f557b1601d0c452eaa7fb38a20c0abd4a870b7976144a",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/charts.py",
+      "size_bytes": 7584,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "33f568463881f74eb4d1d6a13faa251d408bdf8b7f039e8f19aab961938a3d91",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/exact_others.py",
+      "size_bytes": 18000,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "bd220cde07c76728d0c758ff151f6b7873f75bcdf7a289a420c0cae275b99652",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/exact_prep.py",
+      "size_bytes": 2564,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "375faca6a1c4acb2cb1584c7248c0692fbed272d7677221bda63addf8e4d9984",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/final_table.py",
+      "size_bytes": 2879,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "c5463dedc6624b5473a8fc339a948036f70e02dadae45edf3b6511b542c1de5f",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/results.jsonl",
+      "size_bytes": 238410,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "f11bdbce8ed38b721b6fe9c1a4e1f3f27321b05d336054e5f44fb4c7769b8549",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/run_exact.sh",
+      "size_bytes": 1461,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "e3c92aad01f8ec33ba9573b77f1015edfbdc9b96d1324b7a0980deea33c589e3",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null

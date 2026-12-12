@@ -733,8 +733,11 @@ fn check_admission(dimension: usize, rows: u64, max_load_bytes: u64) -> Result<(
         .and_then(|bytes| bytes.checked_add(32))
         .ok_or(StorageError::LoadLimitExceeded)?;
     // In memory, each vector is stored once, padded to a multiple of eight floats, beside a
-    // 32-byte metadata row. The 512 bytes cover the ID map and both ordered indexes.
-    let memory_row_bytes = u64::from(dimension).div_ceil(8) * 32 + 32;
+    // 32-byte metadata row. Its int8 codes are kept in two layouts (row-major and 16-row blocks),
+    // each padded to a multiple of 16 bytes, with a 12-byte scale and an 8-byte timestamp column
+    // entry. The 512 bytes cover the ID map and both ordered indexes.
+    let code_bytes = u64::from(dimension).next_multiple_of(16);
+    let memory_row_bytes = u64::from(dimension).div_ceil(8) * 32 + 32 + 2 * code_bytes + 20;
     let file_bytes = rows
         .checked_mul(canonical_row_bytes)
         .and_then(|bytes| bytes.checked_add(HEADER_BYTES + CHECKSUM_BYTES))
@@ -1209,32 +1212,33 @@ mod tests {
     fn write_and_open_share_admission_limits_before_publication() {
         let path = temp_dir("write-budget");
         let mut store = populated_store();
-        // Two 2D rows need one padded 32-byte vector, a metadata row, and indexes:
-        // 2 * (32 + 32 + 512) = 1,152 bytes.
+        // Two 2D rows each need one padded 32-byte vector, a metadata row, two 16-byte code
+        // layouts, a scale and timestamp, and indexes: 2 * (32 + 32 + 32 + 20 + 512) = 1,256 bytes.
         assert!(matches!(
-            create_with_limit(&path, &store, 1151),
+            create_with_limit(&path, &store, 1255),
             Err(StorageError::LoadLimitExceeded)
         ));
         assert!(!path.exists());
-        drop(create_with_limit(&path, &store, 1152).unwrap());
-        drop(open_with_limit(&path, 1152).unwrap());
+        drop(create_with_limit(&path, &store, 1256).unwrap());
+        drop(open_with_limit(&path, 1256).unwrap());
         let previous = store.generation();
         store.add(3, 1, 0, [1.0, 0.0]).unwrap();
         assert!(matches!(
-            write_snapshot_with_limit(&path, &store, 1152),
+            write_snapshot_with_limit(&path, &store, 1256),
             Err(StorageError::LoadLimitExceeded)
         ));
         assert!(!snapshot_path(&path, store.generation(), ".pending").exists());
         assert_eq!(
-            open_with_limit(&path, 1152).unwrap().store.generation(),
+            open_with_limit(&path, 1256).unwrap().store.generation(),
             previous
         );
-        // At 768 dimensions the vector alone is 3,072 bytes: 3,072 + 32 + 512 = 3,616.
+        // At 768 dimensions the vector is 3,072 bytes and its codes 1,536:
+        // 3,072 + 32 + 1,536 + 20 + 512 = 5,172.
         assert!(matches!(
-            check_admission(768, 1, 3615),
+            check_admission(768, 1, 5171),
             Err(StorageError::LoadLimitExceeded)
         ));
-        check_admission(768, 1, 3616).unwrap();
+        check_admission(768, 1, 5172).unwrap();
         assert!(matches!(
             check_admission(usize::MAX, u64::MAX, u64::MAX),
             Err(StorageError::LoadLimitExceeded)

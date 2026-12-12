@@ -7,7 +7,7 @@ import json
 import warnings
 from dataclasses import dataclass
 from os import PathLike
-from typing import Any, Iterable, Literal, Sequence
+from typing import Any, Iterable, Literal, Sequence, cast
 
 from ._native import LIB, Handle, last_error, take_string
 
@@ -82,10 +82,73 @@ class ExecutionReport:
     batch_size: int
 
 
-@dataclass(frozen=True, slots=True)
+_REPORT_INTS = (
+    "operation_id",
+    "index_generation",
+    "total_duration_ns",
+    "lock_wait_ns",
+    "eligible_rows",
+    "upload_bytes",
+    "readback_bytes",
+    "allocation_bytes",
+    "candidates",
+)
+
+
+def _parse_report(text: str) -> ExecutionReport:
+    report: dict[str, Any] = json.loads(text)
+    for name in _REPORT_INTS:
+        if report[name] is not None:
+            report[name] = int(report[name])
+    return ExecutionReport(**report)
+
+
 class SearchResponse:
+    """Hits in distance-then-ID order, and the execution report.
+
+    The report is parsed from its JSON form the first time it is read, so a caller
+    that only wants the hits does not pay for it.
+    """
+
+    __slots__ = ("results", "_report", "_report_json")
     results: tuple[SearchResult, ...]
-    report: ExecutionReport
+    _report: ExecutionReport | None
+    _report_json: str | None
+
+    def __init__(self, results: tuple[SearchResult, ...], report: ExecutionReport) -> None:
+        object.__setattr__(self, "results", results)
+        object.__setattr__(self, "_report", report)
+        object.__setattr__(self, "_report_json", None)
+
+    @classmethod
+    def _from_json(cls, results: tuple[SearchResult, ...], report_json: str) -> SearchResponse:
+        response = cls.__new__(cls)
+        object.__setattr__(response, "results", results)
+        object.__setattr__(response, "_report", None)
+        object.__setattr__(response, "_report_json", report_json)
+        return response
+
+    @property
+    def report(self) -> ExecutionReport:
+        report = self._report
+        if report is None:
+            assert self._report_json is not None
+            report = _parse_report(self._report_json)
+            object.__setattr__(self, "_report", report)
+        return report
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"cannot assign to field {name!r}")
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SearchResponse):
+            return NotImplemented
+        return (self.results, self.report) == (other.results, other.report)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self) -> str:
+        return f"SearchResponse(results={self.results!r}, report={self.report!r})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,12 +199,24 @@ class Collection:
         backend: ExecutionMode = "cpu",
         gpu_filter_mode: GpuFilterMode = "gpu-predicate",
         gpu_allocation_budget_bytes: int = _DEFAULT_GPU_BUDGET_BYTES,
+        max_load_bytes: int | None = None,
     ) -> Collection:
-        """Create an in-memory collection with an explicit execution policy."""
+        """Create an in-memory collection with an explicit execution policy.
+
+        ``max_load_bytes`` sets the admission budget for the canonical store (default
+        512 MiB), which caps how many rows the collection accepts.
+        """
         values = cls._config_values(
             dimension, backend, gpu_filter_mode, gpu_allocation_budget_bytes
         )
-        return cls(LIB.qenlo_collection_new_configured(*values), dimension)
+        if max_load_bytes is None:
+            return cls(LIB.qenlo_collection_new_configured(*values), dimension)
+        if isinstance(max_load_bytes, bool) or not isinstance(max_load_bytes, int):
+            raise ValueError("max_load_bytes must be a positive int")
+        _validate_u64(max_load_bytes, "max_load_bytes")
+        if max_load_bytes == 0:
+            raise ValueError("max_load_bytes must be a positive int")
+        return cls(LIB.qenlo_collection_new_with_budget(*values, max_load_bytes), dimension)
 
     @classmethod
     def create(
@@ -229,7 +304,24 @@ class Collection:
     def _vector(self, vector: Sequence[float]) -> ctypes.Array[ctypes.c_float]:
         if len(vector) != self.dimension:
             raise ValueError(f"expected vector dimension {self.dimension}, got {len(vector)}")
-        return (ctypes.c_float * self.dimension)(*vector)
+        array_type = ctypes.c_float * self.dimension
+        try:
+            view = memoryview(cast(Any, vector))
+        except TypeError:
+            view = None
+        if view is not None and view.ndim != 1:
+            # len() of a (dimension, dimension) matrix equals dimension; never take its first row.
+            raise ValueError(f"expected a one-dimensional vector, got {view.ndim} dimensions")
+        if (
+            view is not None
+            and view.format == "f"
+            and view.itemsize == 4
+            and view.c_contiguous
+            and view.nbytes == ctypes.sizeof(array_type)
+        ):
+            # A float32 buffer (NumPy, array("f")) is copied in one block instead of per component.
+            return array_type.from_buffer_copy(view)
+        return array_type(*vector)
 
     @staticmethod
     def _check(status: int) -> None:
@@ -354,31 +446,11 @@ class Collection:
                     results, ids, rows.value, distances, rows.value
                 )
             )
-            report: dict[str, Any] = json.loads(
-                take_string(LIB.qenlo_search_results_report_json(results))
-            )
+            report_json = take_string(LIB.qenlo_search_results_report_json(results))
         finally:
             LIB.qenlo_search_results_free(results)
-        for name in (
-            "operation_id",
-            "index_generation",
-            "total_duration_ns",
-            "lock_wait_ns",
-            "eligible_rows",
-            "upload_bytes",
-            "readback_bytes",
-            "allocation_bytes",
-            "candidates",
-        ):
-            if report[name] is not None:
-                report[name] = int(report[name])
-        return SearchResponse(
-            results=tuple(
-                SearchResult(id=int(ids[row]), distance=float(distances[row]))
-                for row in range(rows.value)
-            ),
-            report=ExecutionReport(**report),
-        )
+        # ctypes arrays already yield Python ints and floats
+        return SearchResponse._from_json(tuple(map(SearchResult, ids, distances)), report_json)
 
     def stats(self) -> CollectionStats:
         """Return canonical, durable, and lifecycle state without row payloads."""

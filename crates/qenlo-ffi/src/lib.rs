@@ -9,7 +9,9 @@ use std::{
 
 #[cfg(feature = "gpu-wgpu")]
 use qenlo::{BackendSelection, GpuFilterMode};
-use qenlo::{Collection, CollectionConfig, Filter, Measurement, NewRecord, TimestampRange};
+use qenlo::{
+    Collection, CollectionConfig, Filter, Measurement, NewRecord, StorageOptions, TimestampRange,
+};
 use serde::Serialize;
 
 thread_local! {
@@ -364,6 +366,33 @@ pub extern "C" fn qenlo_collection_new_configured(
             gpu_allocation_budget_bytes,
         )?;
         pollster::block_on(Collection::new(config))
+            .map(|collection| owned(collection, dimension))
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// Like `qenlo_collection_new_configured`, with an explicit canonical-memory admission budget in bytes
+/// (the default is 512 MiB; 0 keeps the default).
+#[unsafe(no_mangle)]
+pub extern "C" fn qenlo_collection_new_with_budget(
+    dimension: usize,
+    backend: u32,
+    gpu_filter_mode: u32,
+    gpu_allocation_budget_bytes: u64,
+    max_load_bytes: u64,
+) -> *mut QenloCollection {
+    ffi_pointer(|| {
+        let config = collection_config(
+            dimension,
+            backend,
+            gpu_filter_mode,
+            gpu_allocation_budget_bytes,
+        )?;
+        let mut options = StorageOptions::default();
+        if max_load_bytes != 0 {
+            options.max_load_bytes = max_load_bytes;
+        }
+        pollster::block_on(Collection::new_with_options(config, options))
             .map(|collection| owned(collection, dimension))
             .map_err(|error| error.to_string())
     })

@@ -13,3 +13,6 @@ keywords = ["vector-search", "embedded", "database", "similarity"]
 categories = ["database-implementations", "algorithms"]
 
 [dependencies]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(qenlo_probe)"] }
