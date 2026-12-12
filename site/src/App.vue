@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue"
 import DitherCanvas from "./components/DitherCanvas.vue"
-import Scoreboard from "./components/Scoreboard.vue"
-import WinGrid from "./components/WinGrid.vue"
+import ResultsTable from "./components/ResultsTable.vue"
 import CodeTabs from "./components/CodeTabs.vue"
 import CountUp from "./components/CountUp.vue"
 import { scanPoster, stage, waves } from "./paint/art"
-import { MEDIAN_LEAD, MIN_LEAD } from "./data/bench"
+import results from "./data/results.json"
+
+const MIN_LEAD = results.summary.min_lead
+const MEDIAN_LEAD = results.summary.median_lead
 
 const GH = "https://github.com/a3ro-dev/qenlo"
 const icon = "favicon.svg"
@@ -116,7 +118,18 @@ const steps = [
   },
 ]
 
-const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB", "sqlite-vec", "NumPy"]
+const MEMORY = "https://a3ro-dev.github.io/qenlo-memory/"
+
+const systems = [
+  ["FAISS 1.16.1", "IndexFlatIP on normalized vectors, filter bitmaps built before timing"],
+  ["usearch 2.26.6", "exact search over the eligible rows, copied out before timing"],
+  ["Qdrant 1.20.3", "server over gRPC, exact search, integer payload indexes, batches of 64"],
+  ["Qdrant Edge 0.9.0", "in process, payload in RAM, HNSW off, 4 segments"],
+  ["LanceDB 0.42.1", "brute force with prefilter"],
+  ["DuckDB 2.0.1", "SQL brute force"],
+  ["sqlite-vec 0.1.9", "vec0 table"],
+  ["NumPy 2.5.5", "matrix product on one thread"],
+]
 </script>
 
 <template>
@@ -127,28 +140,29 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
       <span>Qenlo</span>
     </a>
     <nav aria-label="Sections">
-      <a href="#benchmarks">Benchmarks</a>
-      <a href="#how">How it works</a>
-      <a href="#start">Install</a>
+      <a href="#results">Results</a>
+      <a href="#method">Method</a>
+      <a href="#install">Install</a>
       <a href="docs/">Docs</a>
       <a :href="GH">GitHub</a>
     </nav>
-    <a class="btn chrome small" href="#start">Get started</a>
+    <a class="btn chrome small" href="paper/">Read the paper</a>
   </header>
 
   <main id="main">
     <section id="top" class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Embedded vector database · Rust, Python, TypeScript</p>
-        <h1 class="display">State of the art.<a href="#fine-print" class="star" aria-label="What this claim covers">*</a></h1>
+        <p class="eyebrow">Qenlo · embedded vector database</p>
+        <h1 class="display">Exact vector search, benchmarked against eight other systems</h1>
         <p class="lede">
-          Qenlo is exact vector search that runs inside your app. In an open benchmark on one x86 server it came first in all
-          36 setups against FAISS, Qdrant, usearch, LanceDB, DuckDB, sqlite-vec and NumPy, with filters and without. Every
-          answer matched a full-precision reference.
+          Qenlo is a vector database that runs inside your program. It returns the true nearest neighbours and can limit a
+          search to one user or a window of time. We ran it against FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB,
+          sqlite-vec and NumPy on two public datasets. Across six filters and three ways of running queries, Qenlo was the
+          fastest in all 36 setups.
         </p>
         <div class="actions">
-          <a class="btn chrome" href="#start">Get started</a>
-          <a class="btn ghost" href="#benchmarks">See the numbers</a>
+          <a class="btn chrome" href="paper/">Read the benchmark paper</a>
+          <a class="btn ghost" href="#results">See the results</a>
         </div>
         <div class="cmd" role="group" aria-label="Install command">
           <div class="cmd-tabs" role="tablist" aria-label="Language">
@@ -174,7 +188,8 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
           </div>
         </div>
         <p class="footnote">
-          *Exact top-10 search, in process, on one 4-vCPU Intel Xeon with AVX-512. <a href="#fine-print">Read the fine print.</a>
+          Measured on one 4-vCPU Intel Xeon with AVX-512, for exact top-10 search. The places where Qenlo is slower are
+          <a href="#limits">listed below</a>.
         </p>
       </div>
       <figure class="poster">
@@ -186,22 +201,22 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
           :max-rows="190"
           label="Animation: stored rows are scanned top to bottom, rows that cannot reach the top ten fade, and ten result slots fill in orange."
         />
-        <figcaption>One query. Rows that cannot win fade out, the top ten light up.</figcaption>
+        <figcaption>One query. Rows that cannot reach the top ten fade out.</figcaption>
       </figure>
     </section>
 
     <section class="stats" aria-label="Benchmark summary">
       <div>
         <strong class="display"><CountUp :to="36" />/36</strong>
-        <span>setups won</span>
+        <span>setups where Qenlo was fastest</span>
       </div>
       <div>
-        <strong class="display"><CountUp :to="Math.floor(MIN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
-        <span>smallest lead over the next engine</span>
+        <strong class="display"><CountUp :to="Math.round(MIN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
+        <span>smallest margin over the next system</span>
       </div>
       <div>
-        <strong class="display"><CountUp :to="Math.floor(MEDIAN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
-        <span>median lead</span>
+        <strong class="display"><CountUp :to="Math.round(MEDIAN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
+        <span>median margin</span>
       </div>
       <div>
         <strong class="display">1.000</strong>
@@ -209,187 +224,216 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
       </div>
     </section>
 
-    <div class="marquee" aria-label="Engines measured">
-      <div class="track">
-        <template v-for="k in 2" :key="k">
-          <span v-for="e in engines" :key="e + k" :aria-hidden="k === 2 ? 'true' : undefined">{{ e }}</span>
-        </template>
-      </div>
-    </div>
-
-    <section id="benchmarks" class="block">
-      <p class="eyebrow">Benchmarks</p>
-      <h2 class="display">Every filter, every mode.</h2>
+    <section id="results" class="block">
+      <p class="eyebrow">Results</p>
+      <h2 class="display">Fastest in every setup we measured</h2>
       <p class="intro">
-        Two datasets from ann-benchmarks, six filters from none down to one user's last few hundred rows, and three ways of
-        running queries. Pick a dataset and a mode. Bars are scaled to Qenlo's faster run in each group.
+        A setup is one dataset, one filter and one way of running queries: two datasets, six filters and three modes make 36.
+        Qenlo came first in each. The closest any other system got was about half the speed of Qenlo's Rust API.
       </p>
-      <Scoreboard />
+      <figure class="fig">
+        <div class="fig-scroll"><img :src="'figures/fig1-overview.svg'" alt="Bar chart of queries per second with no filter on one core. On NYTimes Qenlo answers about 274 queries a second and the next system, NumPy, 46. On GloVe Qenlo answers 49 and NumPy 20." width="640" /></div>
+        <figcaption>
+          Figure 1. The plainest setup: no filter, one query at a time on one core. Queries per second on a log scale, higher is
+          better. Qenlo's bar is the slower of its two runs.
+        </figcaption>
+      </figure>
+
+      <h3 class="sub">Every number</h3>
+      <p class="intro">Pick a dataset and a mode. Rows go from no filter down to one user inside a 50% time window.</p>
+      <ResultsTable />
+
+      <figure class="fig">
+        <div class="fig-scroll"><img :src="'figures/fig2-lead-heatmap.svg'" alt="Two grids of six filters by three modes, one per dataset. Each cell gives how many times faster Qenlo was than the fastest other system, from 1.9 to 13.2 times, and names that system." width="760" /></div>
+        <figcaption>
+          Figure 2. How many times faster Qenlo was than the fastest other system in each setup, with that system named under
+          the number. Brighter cells are larger margins.
+        </figcaption>
+      </figure>
     </section>
 
     <section class="block">
-      <p class="eyebrow">36 of 36</p>
-      <h2 class="display">No setup where it came second.</h2>
-      <p class="intro">
-        Each square is one setup. The number is how many times faster Qenlo was than the fastest other engine there, taken
-        from Qenlo's slower run.
-      </p>
-      <WinGrid />
+      <p class="eyebrow">Filters</p>
+      <h2 class="display">Tighter filters, bigger gaps</h2>
+      <div class="two">
+        <div>
+          <p class="intro">
+            Qenlo reads only the rows a filter lets through, so it speeds up as the filter narrows. On NYTimes it goes from about
+            280 queries a second over every row to about 76,000 for one user's 290 rows.
+          </p>
+          <p class="intro">
+            FAISS also gets faster as the filter narrows, but it flattens out near 1,800 queries a second, about half a
+            millisecond per query, even when only 152 rows qualify. usearch
+            and Qdrant Edge also skip filtered rows, which makes them the closest rivals on the user filters. They still trail by
+            three to five times on one core.
+          </p>
+        </div>
+        <div>
+          <p class="intro">
+            Latency follows the same order. With no filter, Qenlo's median query on NYTimes takes 3.4 ms and its 99th
+            percentile 4.4 ms. For one user the median is 12 µs, where Qdrant Edge, the next fastest, takes 41 µs.
+          </p>
+        </div>
+      </div>
+      <figure class="fig wide">
+        <div class="fig-scroll"><img :src="'figures/fig3-selectivity.svg'" alt="Six line charts of queries per second against the number of rows that pass the filter, for each dataset and mode. Qenlo's line is highest in every panel and rises as the filter narrows." width="980" /></div>
+        <figcaption>
+          Figure 3. Queries per second against the rows that pass the filter, both on log scales, narrower filters to the right.
+          Top row NYTimes, bottom row GloVe. The dashed line is Qenlo through Python, run in the all-cores mode only.
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-scroll"><img :src="'figures/fig4-latency.svg'" alt="Median and 99th percentile latency per system on NYTimes, with no filter and with one user. Qenlo has the lowest values in both." width="760" /></div>
+        <figcaption>
+          Figure 4. Latency of single queries on one core, NYTimes, in milliseconds on a log scale, lower is better. Filled dot
+          for the median, open dot for the 99th percentile.
+        </figcaption>
+      </figure>
     </section>
 
-    <section id="how" class="block">
-      <p class="eyebrow">How it works</p>
-      <h2 class="display">Four steps per query.</h2>
+    <section id="limits" class="block">
+      <p class="eyebrow">Limits</p>
+      <h2 class="display">Where Qenlo is slower</h2>
+      <div class="two">
+        <div>
+          <p class="intro">
+            Loading data is the clearest loss. FAISS loads NYTimes in 0.15 s and Qenlo takes 0.59 s, because Qenlo also builds
+            int8 codes and its user and time indexes. On GloVe, DuckDB loads faster too. Qenlo loads faster than LanceDB,
+            sqlite-vec and both Qdrant setups.
+          </p>
+          <ul class="limits">
+            <li>Memory: each row keeps FP32 values plus two copies of int8 codes, about 6 bytes per dimension for the vectors alone, where a plain FP32 store needs 4.</li>
+            <li>Approximate search: when some missed neighbours are acceptable, an HNSW index answers faster than any exact search, Qenlo's included.</li>
+            <li>Hardware: speed was measured on x86 only. ARM builds pass their tests, but there are no ARM or GPU numbers yet.</li>
+            <li>Python: each call through the Python SDK costs about 15 µs, which shrinks the smallest margin to 1.35×.</li>
+          </ul>
+        </div>
+      </div>
+      <figure class="fig">
+        <div class="fig-scroll"><img :src="'figures/fig5-ingest.svg'" alt="Bar chart of seconds to load each dataset. FAISS is fastest at 0.15 and 0.25 seconds; Qenlo takes 0.59 and 1.56 seconds; the Qdrant setups take 8 to 44 seconds." width="560" /></div>
+        <figcaption>Figure 5. Time to load and index each dataset in seconds, lower is better.</figcaption>
+      </figure>
+
+      <h3 class="sub">Does the result hold up?</h3>
+      <div class="two">
+        <div>
+          <p class="intro">
+            We checked whether the result depends on AVX-512 or on calling Qenlo from Rust. A build that uses only AVX2, which
+            nearly every recent x86 CPU has, was fastest in 35 of 36 setups. It lost one, the 1% time window on NYTimes in batched
+            mode, at 0.95× usearch.
+          </p>
+          <p class="intro">
+            The other systems were called from Python, so the Python SDK is the like-for-like comparison. Through Python, Qenlo was
+            fastest in all 12 setups where it was measured, the all-cores mode on both datasets. A third run on the same noisy machine also came first in all 36.
+          </p>
+        </div>
+      </div>
+      <figure class="fig">
+        <div class="fig-scroll"><img :src="'figures/fig6-robustness.svg'" alt="Dot plot of Qenlo's margin per setup for the main build, an AVX2-only build and the Python SDK. All dots sit right of the 1× line except one AVX2 setup at 0.95." width="560" /></div>
+        <figcaption>Figure 6. Each dot is one setup, placed at Qenlo's speed divided by the fastest other system's. Right of the line means Qenlo was faster.</figcaption>
+      </figure>
+    </section>
+
+    <section id="method" class="block">
+      <p class="eyebrow">Method</p>
+      <h2 class="display">How the benchmark was run</h2>
+      <dl class="method">
+        <div>
+          <dt>Datasets</dt>
+          <dd>NYTimes (289,761 vectors of 256 dimensions) and GloVe (1,183,514 vectors of 100) from ann-benchmarks. Cosine distance, top 10, 1,000 queries per setup and 10,000 for the fast ones.</dd>
+        </div>
+        <div>
+          <dt>Filters</dt>
+          <dd>Every row gets a synthetic user id (its row number mod 1,000) and a timestamp (a seeded random permutation of the row numbers). The six filters are none, time windows holding 50%, 10% and 1% of rows, one user, and one user inside the 50% window.</dd>
+        </div>
+        <div>
+          <dt>Modes</dt>
+          <dd>One query at a time on one core. One query at a time on as many cores as each system can use. Throughput on 4 cores with whatever batching each system offers.</dd>
+        </div>
+        <div>
+          <dt>Correctness</dt>
+          <dd>A run counts only if it returns the exact top 10. Recall is scored against a float64 brute-force reference after the clock stops. Every counted run, for every system, scored 1.000.</dd>
+        </div>
+        <div>
+          <dt>Machine</dt>
+          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every margin uses the slower one. Other systems were measured once, except usearch, which was measured twice and gets its faster run.</dd>
+        </div>
+        <div>
+          <dt>Fairness</dt>
+          <dd>Qenlo's main numbers come from its Rust API. The other systems were driven from Python, which is why the Python SDK numbers are reported next to them.</dd>
+        </div>
+      </dl>
+      <h3 class="sub">Systems and settings</h3>
+      <ul class="systems">
+        <li v-for="[name, how] in systems" :key="name"><span>{{ name }}</span>{{ how }}</li>
+      </ul>
+
+      <h3 class="sub">How Qenlo answers a query</h3>
       <p class="intro">
-        Exact search means every eligible row is considered and the top 10 is the true top 10. Qenlo gets there without
-        reading every row at full precision.
+        Exact search has to consider every eligible row. Qenlo does that without reading every row at full precision.
       </p>
       <div class="steps">
         <article v-for="(s, i) in steps" :key="s.n" class="step">
           <DitherCanvas class="step-art" :paint="stage(i as 0 | 1 | 2 | 3)" :cell="4" :max-cols="90" :max-rows="40" />
           <span class="n">{{ s.n }}</span>
-          <h3>{{ s.title }}</h3>
+          <h4>{{ s.title }}</h4>
           <p>{{ s.body }}</p>
         </article>
       </div>
     </section>
 
-    <section class="block split">
-      <div>
-        <p class="eyebrow">No index to build</p>
-        <h2 class="display">Ready the moment rows land.</h2>
-        <p class="intro">
-          Approximate indexes such as HNSW have to be built before the first query, and they return most of the right answers
-          instead of all of them. Qenlo keeps one store of IDs, vectors and metadata and searches it directly, so a fresh
-          collection answers at once and deletes are visible right away.
-        </p>
-        <ul class="facts">
-          <li><strong>0.64 s</strong> to first query, against 48 to 80 s for Milvus Lite, Chroma and FAISS HNSW.<sup>2</sup></li>
-          <li><strong>One file</strong> on disk, reopened with the same results after a restart.</li>
-          <li><strong>User and time filters</strong> built in, so tenants and time windows need no extra index.</li>
-        </ul>
-      </div>
-      <CodeTabs :tabs="examples" label="Example code" />
-    </section>
-
     <section class="band">
       <DitherCanvas class="band-art" :paint="waves" :cell="4" :max-cols="260" :max-rows="90" />
       <div class="band-copy">
-        <p class="eyebrow">Open research</p>
-        <h2 class="display">Every number has a script.</h2>
+        <p class="eyebrow">Paper</p>
+        <h2 class="display">The full write-up</h2>
         <p>
-          The benchmark harness, raw results and the research paper are in the repository. Run them on your own machine and
-          compare.
+          The paper covers the design, every result, the limits and how to rerun it. The benchmark scripts and the raw results are in the
+          repository.
         </p>
         <div class="actions">
-          <a class="btn chrome" :href="`${GH}/tree/main/benchmarks/exact-filtered`">Benchmark scripts</a>
-          <a class="btn ghost" href="QENLO-RESEARCH-PAPER.pdf">Research paper (PDF)</a>
+          <a class="btn chrome" href="paper/">Read the paper</a>
+          <a class="btn ghost" href="QENLO-BENCHMARK-PAPER.pdf">PDF</a>
+          <a class="btn ghost" :href="`${GH}/tree/main/benchmarks/exact-filtered`">Scripts and data</a>
         </div>
       </div>
     </section>
 
-    <section id="start" class="block start">
-      <p class="eyebrow">Get started</p>
-      <h2 class="display">Install in one line.</h2>
+    <section id="install" class="block">
+      <p class="eyebrow">Install</p>
+      <h2 class="display">Use it in your program</h2>
       <div class="start-grid">
         <div v-for="i in install" :key="i.id" class="start-card">
           <h3>{{ i.label }}</h3>
           <code>{{ i.code }}</code>
         </div>
       </div>
-      <p class="intro">
-        Go, Kotlin and Swift SDKs build from source. Read the <a href="docs/#/quickstart">quickstart</a> or the
-        <a href="docs/">full documentation</a>.
-      </p>
+      <div class="split">
+        <div>
+          <p class="intro">
+            A collection is one file on disk, or lives in memory. Each record has an id, a user id, a timestamp and a vector, and
+            a search can filter on the user and the time range.
+          </p>
+          <p class="intro">
+            Go, Kotlin and Swift SDKs build from source. Start with the <a href="docs/#/quickstart">quickstart</a> or read the
+            <a href="docs/">documentation</a>.
+          </p>
+        </div>
+        <CodeTabs :tabs="examples" label="Example code" />
+      </div>
     </section>
 
-    <section id="fine-print" class="block fine">
-      <p class="eyebrow">The fine print</p>
-      <h2 class="display">What the asterisk covers.</h2>
-      <p class="claim">
-        *State of the art here means the fastest exact top-10 vector search, with and without filters, among the engines and
-        settings listed below, on the NYTimes (290k × 256) and GloVe (1.18M × 100) datasets, run in process on one 4-vCPU
-        Intel Xeon (2.1 GHz, AVX-512 VNNI, 15 GB RAM, no GPU) under Linux. It is not a claim about approximate search, ARM,
-        GPUs, ingest speed or memory use.
-      </p>
-
-      <div class="fine-grid">
-        <div>
-          <h3>Where Qenlo is not ahead</h3>
-          <ul>
-            <li>
-              <strong>Loading data.</strong> FAISS loads NYTimes in 0.15 s and GloVe in 0.25 s, though it only copies
-              pre-normalized vectors and keeps no metadata. Qenlo takes 0.6 s and 1.4 to 1.6 s from Rust, 1.0 s and 2.5 s from
-              Python. DuckDB loads GloVe in 1.0 s. Qenlo loads faster than LanceDB, sqlite-vec, Qdrant Edge and Qdrant.
-            </li>
-            <li>
-              <strong>Memory.</strong> Each row keeps FP32 values plus int8 codes, and the codes are stored twice (one layout
-              for single queries, one for batches). That is about 6 bytes per dimension per row, against 4 for a plain FP32
-              store.
-            </li>
-            <li>
-              <strong>Python overhead.</strong> Each call through the Python SDK adds about 15 µs. On the smallest filter the
-              lead through Python drops to about 1.3× (NYTimes, one user and half their history: 37.6k queries per second
-              against usearch's 27.9k).
-            </li>
-            <li>
-              <strong>Approximate search.</strong> Qenlo is exact. When some missed results are fine, an HNSW index answers
-              faster: FAISS HNSW took 1.5 ms per query where Qenlo's exact search took 12.9 ms in an earlier test.<sup>2</sup>
-            </li>
-            <li>
-              <strong>Hardware.</strong> Speed was measured on x86 with AVX-512 and with AVX2. ARM64 builds pass their tests
-              under emulation, but there is no ARM speed result yet and no GPU result in this benchmark.
-            </li>
-          </ul>
-        </div>
-        <div>
-          <h3>How it was measured</h3>
-          <ul>
-            <li>Cosine distance, top 10, 1,000 queries per setup (10,000 for the fast ones).</li>
-            <li>
-              Every row has a synthetic user id (1,000 users) and a timestamp, so every engine filters the same rows. Filters:
-              none, the last 50%, 10% and 1% by time, one user (0.1%), and one user with half their history.
-            </li>
-            <li>
-              Modes: one query at a time on one core; one query at a time with every core allowed; and throughput on 4 cores
-              with whatever batching each engine offers. In the all-cores mode the rival is the fastest other engine on any
-              number of cores.
-            </li>
-            <li>
-              Recall counts a hit when its true FP64 distance is no larger than the true 10th distance, scored after the clock
-              stops. Qenlo scored 1.000 in every setup.
-            </li>
-            <li>
-              The server was shared and timings moved by up to 30%. Qenlo's numbers are the range over two runs, and leads use
-              the slower one. Other engines get their best of two earlier runs. A third Qenlo run under the same noise also came
-              first in all 36.
-            </li>
-            <li>
-              Qenlo's main numbers come from the Rust API. The other engines were driven from Python, so the Python SDK figures
-              are the like-for-like comparison; they are shown where they were measured.
-            </li>
-          </ul>
-          <h3>Engines and settings</h3>
-          <ul>
-            <li>FAISS 1.16.1 IndexFlatIP, vectors normalized and filter bitmaps built outside the timing.</li>
-            <li>usearch 2.26.6 exact search, with eligible rows copied out before timing.</li>
-            <li>Qdrant 1.20.3 built from source, over gRPC, exact search with integer payload indexes, batches of 64.</li>
-            <li>Qdrant Edge 0.9.0 in process, payload in RAM, HNSW off, 4 segments.</li>
-            <li>LanceDB 0.42.1 brute force with prefilter. DuckDB 2.0.1 SQL brute force. sqlite-vec 0.1.9 vec0. NumPy 2.5.5 on one thread.</li>
-          </ul>
-          <p class="sources">
-            Scripts and data:
-            <a :href="`${GH}/tree/main/benchmarks/exact-filtered`">benchmarks/exact-filtered</a>,
-            <a :href="`${GH}/blob/main/crates/qenlo-core/examples/exact_bench.rs`">exact_bench.rs</a>,
-            <a :href="`${GH}/blob/main/benchmarks/exact-filtered/results.jsonl`">results.jsonl</a> and the
-            <a :href="`${GH}/blob/main/docs/results-2026-12-12-exact-filtered.md`">full write-up</a>.
-          </p>
-          <p class="sources">
-            <sup>2</sup> From an earlier benchmark on a different machine, recorded in the
-            <a :href="`${GH}#readme`">README</a>.
-          </p>
-        </div>
-      </div>
+    <section class="block">
+      <aside class="related">
+        <p class="eyebrow">A separate product</p>
+        <h2 class="display">qenlo-memory is built on Qenlo</h2>
+        <p>
+          Qenlo is the core database. You embed it in your own program and store vectors in it. qenlo-memory is an independent
+          product built on top of Qenlo: one local memory that coding agents such as Claude Code, Codex and Cursor share,
+          through a command-line tool and an MCP server. It has its own site and its own benchmark paper.
+        </p>
+        <a class="btn ghost" :href="MEMORY">Visit qenlo-memory</a>
+      </aside>
     </section>
   </main>
 
@@ -397,14 +441,15 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
     <div class="foot-top">
       <div>
         <a class="brand" href="#top"><img :src="icon" alt="" width="22" height="22" /><span>Qenlo</span></a>
-        <p>Exact vector search for apps that keep their data close. Apache-2.0, maintained by a3ro-dev.</p>
+        <p>An embedded vector database for exact search. Apache-2.0, maintained by a3ro-dev.</p>
       </div>
       <div>
         <h3>Project</h3>
         <a href="docs/">Documentation</a>
-        <a href="QENLO-RESEARCH-PAPER.pdf">Research paper</a>
+        <a href="paper/">Benchmark paper</a>
         <a :href="GH">Source on GitHub</a>
         <a :href="`${GH}/issues`">Questions and issues</a>
+        <a :href="MEMORY">qenlo-memory</a>
       </div>
       <div>
         <h3>Policies</h3>
@@ -417,7 +462,7 @@ const engines = ["FAISS", "Qdrant", "Qdrant Edge", "usearch", "LanceDB", "DuckDB
     </div>
     <p class="credit">
       Dithered art drawn with the engine from <a href="https://dither-ui.com/">Dither UI</a> by Sasha Fortel (MIT). Type set in
-      Michroma and JetBrains Mono. This site stores nothing in your browser and loads nothing from other sites.
+      Michroma, Inter and JetBrains Mono. This site stores nothing in your browser and loads nothing from other sites.
     </p>
   </footer>
 </template>

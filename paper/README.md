@@ -1,6 +1,8 @@
-# Qenlo research paper source
+# Qenlo papers
 
-**Current paper:** [QENLO-RESEARCH-PAPER.pdf](../QENLO-RESEARCH-PAPER.pdf). Its source is in [`v2/`](v2/): run `bash paper/v2/build.sh`; tables and figures come from `paper/v2/scripts/`. The paper is *The Efficient Kernel Runs Slow: GPU Power States and the Reproducibility of Light Vector-Search Kernels*. Its thesis, evidence and rejected alternatives are in [`research/notes/decision-memo-2026-09-25.md`](../research/notes/decision-memo-2026-09-25.md). The next experiments, a locked-clock A/B and FAISS as a second engine, are specified in [`research/specs/2026-09-25-clock-lock-and-faiss.md`](../research/specs/2026-09-25-clock-lock-and-faiss.md).
+**Current paper:** the benchmark paper, *Exact filtered vector search on a small CPU: a benchmark of nine systems*, as [QENLO-BENCHMARK-PAPER.pdf](../QENLO-BENCHMARK-PAPER.pdf) and [on the web](https://a3ro-dev.github.io/qenlo/paper/). Its source is in [`benchmark/`](benchmark/). To rebuild it, run `python paper/benchmark/data.py`, `python paper/benchmark/figures.py` and `python paper/benchmark/build.py`, then print `paper/benchmark/index.html` to PDF. Every number comes from `benchmarks/exact-filtered/results.jsonl`.
+
+**Earlier paper:** *The Efficient Kernel Runs Slow: GPU Power States and the Reproducibility of Light Vector-Search Kernels*, now kept at [`archive/qenlo-kernel-paper-2026-10.pdf`](archive/qenlo-kernel-paper-2026-10.pdf). Its source is in [`v2/`](v2/) (`bash paper/v2/build.sh`), and its decision memo is [`research/notes/decision-memo-2026-09-25.md`](../research/notes/decision-memo-2026-09-25.md).
 
 The rest of this file describes the **preserved v1 evidence audit** ([`archive/qenlo-evidence-audit-v1.pdf`](archive/qenlo-evidence-audit-v1.pdf), source `paper.tex`/`appendix.tex`). It is kept for provenance; the new paper cites it for the held-out router result.
 

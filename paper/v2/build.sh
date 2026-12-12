@@ -10,5 +10,5 @@ bibtex main
 if grep -Eq "undefined|Citation .* undefined|There were undefined references" main.log; then
   grep -E "undefined" main.log; exit 1
 fi
-cp main.pdf ../../QENLO-RESEARCH-PAPER.pdf
-echo "OK: main.pdf (copied to QENLO-RESEARCH-PAPER.pdf)"
+cp main.pdf ../archive/qenlo-kernel-paper-2026-10.pdf
+echo "OK: main.pdf (copied to paper/archive/qenlo-kernel-paper-2026-10.pdf)"

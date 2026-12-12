@@ -14,19 +14,15 @@ The current release is `0.1.0-beta.2`. The storage format and API have not chang
 
 Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
 
-## Headline numbers
+## Benchmark
 
-Exact results, recall 1.000. P95 call latency, lower is better.*
+In an open benchmark of exact top-10 search on one 4-vCPU Intel Xeon with AVX-512, Qenlo was the fastest of nine systems in all 36 setups: two datasets, six filters and three ways of running queries. Its smallest margin over the next system was 1.9×, its median 4.3×, and every answer matched a float64 reference. FAISS loads data faster, and an HNSW index is faster when some missed neighbours are acceptable.
 
-| Matchup | Qenlo | Other | Faster |
-| --- | ---: | ---: | ---: |
-| Exact search vs LanceDB, 100k × 384, CPU | 12.9 ms | 242.3 ms | **18.8x** |
-| Exact search vs Milvus Lite, same cell | 12.9 ms | 76.2 ms | **5.9x** |
-| Selective filter vs Chroma, laptop, 1% eligible | 0.24 ms | 43.0 ms | **~180x** |
-| GPU vs FAISS flat (CPU), 100k × 768 | 0.90 ms | 14.8 ms | **16.5x** |
-| GPU vs Qenlo CPU, 100k × 768, batch 8 | 0.90 ms | 28.6 ms | **32x** |
+Read the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/ ':ignore') for the design, every result and the limits, or the [results doc](results-2026-12-12-exact-filtered.md) for the raw tables. Older comparisons on other machines, losses included, are on the [highlights page](highlights.md).
 
-\* Measured on specific machines, with the losses listed too. See the [full table and caveats](highlights.md).
+## Qenlo and qenlo-memory
+
+Qenlo is the core database, and these docs cover only Qenlo. [qenlo-memory](https://a3ro-dev.github.io/qenlo-memory/ ':ignore') is a separate product built on top of it, a local memory that coding agents share. It has its own repository and documentation.
 
 ## Where to go
 
@@ -49,4 +45,4 @@ Full notes are in the [changelog](https://github.com/a3ro-dev/qenlo/blob/main/CH
 
 ## Research
 
-Qenlo ships with its evidence. The [research paper](../QENLO-RESEARCH-PAPER.pdf ':ignore') studies GPU power states and the latency of light vector-search queries. The [benchmark protocol](benchmark-protocol.md), [measured results](results-2026-08-28.md) and [verification record](verification.md) say exactly what was run, where, and what it does not show.
+Qenlo ships with its evidence. The [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/ ':ignore') compares Qenlo with eight other systems on exact filtered search, and the older [GPU kernel paper](https://github.com/a3ro-dev/qenlo/blob/main/paper/archive/qenlo-kernel-paper-2026-10.pdf) studies GPU power states. The [benchmark protocol](benchmark-protocol.md), [measured results](results-2026-08-28.md) and [verification record](verification.md) say exactly what was run, where, and what it does not show.

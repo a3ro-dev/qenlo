@@ -81,7 +81,7 @@ python paper/scripts/verify_final_pdf.py
 
 The builder creates a new timestamped directory under `paper/tmp/`, copies only source/bibliography/figure/table inputs, and executes pdfLaTeX, BibTeX, and three resolving pdfLaTeX passes. It cannot consume stale auxiliary files from `paper/`. It rejects unresolved citations/references, missing files, duplicate labels, overfull horizontal/vertical boxes, and ignored TeX errors. Only a passing build is copied to:
 
-`QENLO-RESEARCH-PAPER.pdf`
+`paper/archive/qenlo-kernel-paper-2026-10.pdf`
 
 The PDF verifier extracts layout-preserving text, checks headline values and reference/figure/table markers, renders every page at 120 DPI, and records the PDF hash, page count, and pixel hashes. It does not certify visual quality automatically. Every rendered page must be inspected for clipping, labels, legends, tables, equations, references, and page breaks. After edits, rebuild and re-inspect changed rendered pages; identical pixel output can retain its recorded review. Final visual records are tied to the delivered PDF and per-page render hashes.
 

@@ -9,6 +9,6 @@ npm run dev      # local preview
 npm run build    # writes dist/
 ```
 
-`.github/workflows/pages.yml` builds this folder and adds the docs, legal pages, research paper and `llms.txt` files next to it before deploying, so those URLs stay where they were.
+`.github/workflows/pages.yml` builds this folder and adds the docs, legal pages, benchmark paper and `llms.txt` files next to it before deploying, so those URLs stay where they were.
 
 The dithered art uses the engine from [Dither UI](https://dither-ui.com/) by Sasha Fortel (MIT, see `src/dither-kit/LICENSE`).
