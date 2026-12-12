@@ -5,7 +5,7 @@ before measuring, the raw files that came back (failures included), the scripts
 that reduce them, and the notes we kept along the way. The paper is a summary of
 this folder, not a substitute for it.
 
-If you only read one thing, read the [paper](../QENLO-RESEARCH-PAPER.pdf)
+If you only read one thing, read the [GPU kernel paper](../paper/archive/qenlo-kernel-paper-2026-10.pdf)
 (*The Efficient Kernel Runs Slow*, source in [`paper/v2/`](../paper/v2/)). If you
 want to check a number, start from the map below.
 
