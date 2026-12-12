@@ -20,7 +20,7 @@ const NAME: Record<string, string> = {
   "faiss-flat": "FAISS",
   "usearch-exact": "usearch",
   "qdrant-edge": "Qdrant Edge",
-  "qdrant-grpc": "Qdrant",
+  "qdrant-grpc": "Qdrant (gRPC)",
   "numpy-1thread": "NumPy",
   lancedb: "LanceDB",
   "sqlite-vec": "sqlite-vec",

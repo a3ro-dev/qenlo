@@ -125,8 +125,8 @@ const systems = [
   ["usearch 2.26.6", "exact search over the eligible rows, copied out before timing"],
   ["Qdrant 1.20.3", "server over gRPC, exact search, integer payload indexes, batches of 64"],
   ["Qdrant Edge 0.9.0", "in process, payload in RAM, HNSW off, 4 segments"],
-  ["LanceDB 0.42.1", "brute force with prefilter"],
-  ["DuckDB 2.0.1", "SQL brute force"],
+  ["LanceDB 0.42.1", "brute force with prefilter, default threads"],
+  ["DuckDB 2.0.1", "SQL brute force, one thread"],
   ["sqlite-vec 0.1.9", "vec0 table"],
   ["NumPy 2.5.5", "matrix product on one thread"],
 ]
@@ -212,11 +212,11 @@ const systems = [
       </div>
       <div>
         <strong class="display"><CountUp :to="Math.round(MIN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
-        <span>smallest margin over the next system</span>
+        <span>smallest lead over the next system</span>
       </div>
       <div>
         <strong class="display"><CountUp :to="Math.round(MEDIAN_LEAD * 10) / 10" :decimals="1" suffix="×" /></strong>
-        <span>median margin</span>
+        <span>median lead</span>
       </div>
       <div>
         <strong class="display">1.000</strong>
@@ -232,7 +232,7 @@ const systems = [
         Qenlo came first in each. The closest any other system got was about half the speed of Qenlo's Rust API.
       </p>
       <figure class="fig">
-        <div class="fig-scroll"><img :src="'figures/fig1-overview.svg'" alt="Bar chart of queries per second with no filter on one core. On NYTimes Qenlo answers about 274 queries a second and the next system, NumPy, 46. On GloVe Qenlo answers 49 and NumPy 20." width="640" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig1-overview-m.svg'" /><img :src="'figures/fig1-overview.svg'" alt="Bar chart of queries per second with no filter on one core. On NYTimes Qenlo answers about 274 queries a second and the next system, NumPy, 46. On GloVe Qenlo answers 49 and NumPy 20." width="640" /></picture></div>
         <figcaption>
           Figure 1. The plainest setup: no filter, one query at a time on one core. Queries per second on a log scale, higher is
           better. Qenlo's bar is the slower of its two runs.
@@ -244,10 +244,10 @@ const systems = [
       <ResultsTable />
 
       <figure class="fig">
-        <div class="fig-scroll"><img :src="'figures/fig2-lead-heatmap.svg'" alt="Two grids of six filters by three modes, one per dataset. Each cell gives how many times faster Qenlo was than the fastest other system, from 1.9 to 13.2 times, and names that system." width="760" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig2-lead-heatmap-m.svg'" /><img :src="'figures/fig2-lead-heatmap.svg'" alt="Two grids of six filters by three modes, one per dataset. Each cell gives how many times faster Qenlo was than the fastest other system, from 1.9 to 13.2 times, and names that system." width="760" /></picture></div>
         <figcaption>
           Figure 2. How many times faster Qenlo was than the fastest other system in each setup, with that system named under
-          the number. Brighter cells are larger margins.
+          the number. Brighter cells are larger leads.
         </figcaption>
       </figure>
     </section>
@@ -276,14 +276,14 @@ const systems = [
         </div>
       </div>
       <figure class="fig wide">
-        <div class="fig-scroll"><img :src="'figures/fig3-selectivity.svg'" alt="Six line charts of queries per second against the number of rows that pass the filter, for each dataset and mode. Qenlo's line is highest in every panel and rises as the filter narrows." width="980" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig3-selectivity-m.svg'" /><img :src="'figures/fig3-selectivity.svg'" alt="Six line charts of queries per second against the number of rows that pass the filter, for each dataset and mode. Qenlo's line is highest in every panel and rises as the filter narrows." width="980" /></picture></div>
         <figcaption>
           Figure 3. Queries per second against the rows that pass the filter, both on log scales, narrower filters to the right.
-          Top row NYTimes, bottom row GloVe. The dashed line is Qenlo through Python, run in the all-cores mode only.
+          Each panel names its dataset and mode. The dashed line is Qenlo through Python, run in the all-cores mode only.
         </figcaption>
       </figure>
       <figure class="fig">
-        <div class="fig-scroll"><img :src="'figures/fig4-latency.svg'" alt="Median and 99th percentile latency per system on NYTimes, with no filter and with one user. Qenlo has the lowest values in both." width="760" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig4-latency-m.svg'" /><img :src="'figures/fig4-latency.svg'" alt="Median and 99th percentile latency per system on NYTimes, with no filter and with one user. Qenlo has the lowest values in both." width="760" /></picture></div>
         <figcaption>
           Figure 4. Latency of single queries on one core, NYTimes, in milliseconds on a log scale, lower is better. Filled dot
           for the median, open dot for the 99th percentile.
@@ -298,19 +298,20 @@ const systems = [
         <div>
           <p class="intro">
             Loading data is the clearest loss. FAISS loads NYTimes in 0.15 s and Qenlo takes 0.59 s, because Qenlo also builds
-            int8 codes and its user and time indexes. On GloVe, DuckDB loads faster too. Qenlo loads faster than LanceDB,
-            sqlite-vec and both Qdrant setups.
+            int8 codes and its user and time indexes. On GloVe, DuckDB loads faster too, and LanceDB takes about as long. Qenlo loads faster
+            than LanceDB on NYTimes, and many times faster than sqlite-vec and both Qdrant setups.
           </p>
           <ul class="limits">
-            <li>Memory: each row keeps FP32 values plus two copies of int8 codes, about 6 bytes per dimension for the vectors alone, where a plain FP32 store needs 4.</li>
+            <li>Memory: each row keeps FP32 values plus two copies of int8 codes, about 6 bytes per dimension for the vectors alone, where a plain FP32 store needs 4. We worked this out from the storage layout and did not measure it.</li>
             <li>Approximate search: when some missed neighbours are acceptable, an HNSW index answers faster than any exact search, Qenlo's included.</li>
-            <li>Hardware: speed was measured on x86 only. ARM builds pass their tests, but there are no ARM or GPU numbers yet.</li>
-            <li>Python: each call through the Python SDK costs about 15 µs, which shrinks the smallest margin to 1.35×.</li>
+            <li>Hardware: speed was measured on x86 CPUs only. ARM builds pass their tests, but there are no ARM numbers yet.</li>
+            <li>GPU: an earlier test of a CUDA prototype, which Qenlo doesn't ship, was 1.29× slower than FAISS's GPU index. That result and this one measure different things. This benchmark is exact search on a CPU with the engine Qenlo ships.</li>
+            <li>Python: each call through the Python SDK adds roughly 15 to 20 µs. Through it, Qenlo's smallest lead was 1.35×, measured in the all-cores mode against usearch's one-core result.</li>
           </ul>
         </div>
       </div>
       <figure class="fig">
-        <div class="fig-scroll"><img :src="'figures/fig5-ingest.svg'" alt="Bar chart of seconds to load each dataset. FAISS is fastest at 0.15 and 0.25 seconds; Qenlo takes 0.59 and 1.56 seconds; the Qdrant setups take 8 to 44 seconds." width="560" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig5-ingest-m.svg'" /><img :src="'figures/fig5-ingest.svg'" alt="Bar chart of seconds to load each dataset. FAISS is fastest at 0.15 and 0.25 seconds; Qenlo takes 0.59 and 1.56 seconds; the Qdrant setups take 8 to 44 seconds." width="560" /></picture></div>
         <figcaption>Figure 5. Time to load and index each dataset in seconds, lower is better.</figcaption>
       </figure>
 
@@ -319,17 +320,17 @@ const systems = [
         <div>
           <p class="intro">
             We checked whether the result depends on AVX-512 or on calling Qenlo from Rust. A build that uses only AVX2, which
-            nearly every recent x86 CPU has, was fastest in 35 of 36 setups. It lost one, the 1% time window on NYTimes in batched
-            mode, at 0.95× usearch.
+            nearly every recent x86 CPU has, was fastest in 35 of 36 setups by its slower run. The exception is the 1% time window on
+            NYTimes in batched mode, where its two runs reached 0.95× and 1.08× of usearch.
           </p>
           <p class="intro">
             The other systems were called from Python, so the Python SDK is the like-for-like comparison. Through Python, Qenlo was
-            fastest in all 12 setups where it was measured, the all-cores mode on both datasets. A third run on the same noisy machine also came first in all 36.
+            fastest in all 12 setups where it was measured, the all-cores mode on both datasets.
           </p>
         </div>
       </div>
       <figure class="fig">
-        <div class="fig-scroll"><img :src="'figures/fig6-robustness.svg'" alt="Dot plot of Qenlo's margin per setup for the main build, an AVX2-only build and the Python SDK. All dots sit right of the 1× line except one AVX2 setup at 0.95." width="560" /></div>
+        <div class="fig-scroll"><picture><source media="(max-width: 620px)" :srcset="'figures/fig6-robustness-m.svg'" /><img :src="'figures/fig6-robustness.svg'" alt="Dot plot of Qenlo's lead per setup for the main build, an AVX2-only build and the Python SDK. All dots sit right of the 1× line except one AVX2 setup at 0.95." width="560" /></picture></div>
         <figcaption>Figure 6. Each dot is one setup, placed at Qenlo's speed divided by the fastest other system's. Right of the line means Qenlo was faster.</figcaption>
       </figure>
     </section>
@@ -340,7 +341,7 @@ const systems = [
       <dl class="method">
         <div>
           <dt>Datasets</dt>
-          <dd>NYTimes (289,761 vectors of 256 dimensions) and GloVe (1,183,514 vectors of 100) from ann-benchmarks. Cosine distance, top 10, 1,000 queries per setup and 10,000 for the fast ones.</dd>
+          <dd>NYTimes (289,761 vectors of 256 dimensions) and GloVe (1,183,514 vectors of 100) from ann-benchmarks. Cosine distance, top 10, 1,000 queries per setup, and 100 for LanceDB, DuckDB and sqlite-vec, which are slower.</dd>
         </div>
         <div>
           <dt>Filters</dt>
@@ -356,11 +357,15 @@ const systems = [
         </div>
         <div>
           <dt>Machine</dt>
-          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every margin uses the slower one. Other systems were measured once, except usearch, which was measured twice and gets its faster run.</dd>
+          <dd>One shared 4-vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI and 15 GB of RAM, no GPU. Timings moved by up to 30%, so Qenlo appears as a range over two runs and every lead uses the slower one. Other systems were measured once, except usearch, which was measured twice and gets its faster run.</dd>
         </div>
         <div>
           <dt>Fairness</dt>
-          <dd>Qenlo's main numbers come from its Rust API. The other systems were driven from Python, which is why the Python SDK numbers are reported next to them.</dd>
+          <dd>Qenlo's main numbers come from its Rust API. The other systems were driven from Python, which is why the Python SDK numbers are reported next to them. Qenlo also ran 20 untimed warm-up queries before each setup, and the other systems ran none.</dd>
+        </div>
+        <div>
+          <dt>Sessions</dt>
+          <dd>The other systems were measured in earlier sessions (r4 and r5 in the raw data), and Qenlo's final numbers come from a later one (r7) with newer code. Against the same rival numbers, the older Qenlo build from r4 lost 3 of 36 setups, two of them by under 1%. A single run can come out low on this machine, so some rival figures may understate them.</dd>
         </div>
       </dl>
       <h3 class="sub">Systems and settings</h3>

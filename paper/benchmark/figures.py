@@ -20,6 +20,7 @@ from matplotlib.lines import Line2D
 HERE = pathlib.Path(__file__).resolve().parent
 DATA = json.loads((HERE / "build/data.json").read_text())
 DARK = "--dark" in sys.argv  # dark versions for the website, which has a dark background
+PHONE = False  # set per pass in __main__: the website also gets narrow, stacked "-m" versions for phones
 OUT = HERE.parents[1] / "site/public/figures" if DARK else HERE / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -35,7 +36,7 @@ DARKP = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#988
 _P = DARKP if DARK else LIGHT
 SYSTEMS = [
     ("qenlo", "Qenlo", _P[0], "o"),
-    ("faiss-flat", "FAISS flat", _P[1], "s"),
+    ("faiss-flat", "FAISS", _P[1], "s"),
     ("usearch-exact", "usearch", _P[2], "D"),
     ("qdrant-edge", "Qdrant Edge", _P[3], "^"),
     ("qdrant-grpc", "Qdrant (gRPC)", _P[4], "v"),
@@ -96,8 +97,10 @@ def cell(ds, flt, mode):
 
 
 def save(fig, name):
+    if PHONE:
+        name += "-m"
     fig.savefig(OUT / f"{name}.svg", bbox_inches="tight", pad_inches=0.04)
-    if not DARK:
+    if not DARK and not PHONE:
         fig.savefig(OUT / f"{name}.png", dpi=200, bbox_inches="tight", pad_inches=0.04)
     plt.close(fig)
 
@@ -122,8 +125,15 @@ def fmt_qps(v):
 
 
 # Figure 1: single queries on one core with no filter, every system.
+def pair(height=2.7):
+    """Two panels side by side, or stacked on phones."""
+    if PHONE:
+        return plt.subplots(2, 1, figsize=(3.6, height * 2.05), gridspec_kw={"hspace": 0.62})
+    return plt.subplots(1, 2, figsize=(7.2, height), gridspec_kw={"wspace": 0.55})
+
+
 def fig_overview():
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.7), gridspec_kw={"wspace": 0.55})
+    fig, axes = pair()
     for ax, ds in zip(axes, ["nytimes", "glove"]):
         c = cell(ds, "none", "1t")
         rows = [("qenlo", c["qenlo"][0])] + [(s, v["qps"]) for s, v in c["others"].items()]
@@ -150,12 +160,20 @@ def fig_overview():
 
 
 # Figure 2: lead over the fastest other system, all 36 setups.
+def luminance(rgb):
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
 def fig_heatmap():
     ramp = ["#cce3fd", "#9ac6f7", "#5ea3ee", "#257de0", "#1a5fb4", "#0e3d7e"]
     if DARK:
         ramp = ["#1b3150", "#1f4a7d", "#2766ad", "#338ced", "#7db6f2", "#cfe4fb"]
     cmap = LinearSegmentedColormap.from_list("blue", ramp)
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.0), gridspec_kw={"wspace": 0.08})
+    if PHONE:
+        fig, axes = plt.subplots(2, 1, figsize=(3.6, 6.4), gridspec_kw={"hspace": 0.32})
+    else:
+        fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.0), gridspec_kw={"wspace": 0.08})
     lo, hi = math.log(1.5), math.log(14)
     for k, (ax, ds) in enumerate(zip(axes, ["nytimes", "glove"])):
         z = [[math.log(cell(ds, f, m)["lead"]) for m in MODES] for f in FILTERS]
@@ -164,8 +182,9 @@ def fig_heatmap():
             for j, m in enumerate(MODES):
                 c = cell(ds, f, m)
                 v = c["lead"]
-                r_, g_, b_, _ = cmap((math.log(v) - lo) / (hi - lo))
-                dark = 0.2126 * r_ + 0.7152 * g_ + 0.0722 * b_ < 0.62
+                # Pick whichever text colour has the higher WCAG contrast against this cell.
+                lum = luminance(cmap((math.log(v) - lo) / (hi - lo))[:3])
+                dark = (1.05) / (lum + 0.05) > (lum + 0.05) / (luminance((0.098, 0.098, 0.098)) + 0.05)
                 ax.text(j, i - 0.12, f"{v:.1f}×", ha="center", va="center", fontsize=9.5,
                         fontweight="medium", color="#ffffff" if dark else "#191919")
                 ax.text(j, i + 0.24, f"vs {NAME[c['rival']['system']]}", ha="center", va="center",
@@ -173,7 +192,7 @@ def fig_heatmap():
         ax.set_xticks(range(3), ["One core", "All cores", "Batched"])
         ax.xaxis.tick_top()
         ax.tick_params(length=0)
-        ax.set_yticks(range(6), [FILTER_LABEL[f] for f in FILTERS] if k == 0 else [])
+        ax.set_yticks(range(6), [FILTER_LABEL[f] for f in FILTERS] if k == 0 or PHONE else [])
         for s in ax.spines.values():
             s.set_visible(False)
         ax.set_xticks([x + 0.5 for x in range(2)], minor=True)
@@ -186,11 +205,14 @@ def fig_heatmap():
 
 # Figure 3: QPS against the number of rows that pass the filter.
 def fig_selectivity():
-    fig, axes = plt.subplots(2, 3, figsize=(7.2, 5.0), gridspec_kw={"hspace": 0.5, "wspace": 0.32})
+    if PHONE:  # modes down the page, datasets side by side
+        fig, axes = plt.subplots(3, 2, figsize=(3.7, 7.4), gridspec_kw={"hspace": 0.62, "wspace": 0.38})
+    else:
+        fig, axes = plt.subplots(2, 3, figsize=(7.2, 5.0), gridspec_kw={"hspace": 0.5, "wspace": 0.32})
     seen = {}
     for r, ds in enumerate(["nytimes", "glove"]):
         for col, mode in enumerate(MODES):
-            ax = axes[r][col]
+            ax = axes[col][r] if PHONE else axes[r][col]
             cs = [cell(ds, f, mode) for f in FILTERS]
             xs = [c["eligible"] for c in cs]
             systems = sorted({s for c in cs for s in c["others"]}, key=lambda s: list(NAME).index(s))
@@ -211,11 +233,19 @@ def fig_selectivity():
             ax.set_yscale("log")
             ax.invert_xaxis()
             grid(ax, "both")
-            ax.set_title(MODE_LABEL[mode] if r == 0 else MODE_LABEL[mode], fontsize=8.6)
-            if col == 0:
-                ax.set_ylabel(f"{DATASET_LABEL[ds]}\nqueries per second")
-            if r == 1:
-                ax.set_xlabel("Rows that pass the filter")
+            if PHONE:
+                ax.set_title(f"{DATASET_LABEL[ds].split(' ')[0]}, {MODE_LABEL[mode].lower()}", fontsize=7.6)
+                ax.tick_params(labelsize=7)
+                if r == 0:
+                    ax.set_ylabel("Queries per second", fontsize=7.4)
+                if col == 2:
+                    ax.set_xlabel("Rows that pass", fontsize=7.4)
+            else:
+                ax.set_title(MODE_LABEL[mode], fontsize=8.6)
+                if col == 0:
+                    ax.set_ylabel(f"{DATASET_LABEL[ds]}\nqueries per second")
+                if r == 1:
+                    ax.set_xlabel("Rows that pass the filter")
             ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fmt_qps(v)))
             ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fmt_qps(v)))
             ax.tick_params(which="minor", length=0)
@@ -225,14 +255,14 @@ def fig_selectivity():
     labels = {"qenlo": "Qenlo (Rust)", "qenlo_py": "Qenlo (Python SDK)", **NAME}
     labels["qenlo"] = "Qenlo (Rust API)"
     hs = [seen[k] for k in order if k in seen]
-    fig.legend(hs, [labels[k] for k in order if k in seen], loc="upper center", ncol=5,
-               bbox_to_anchor=(0.5, 0.01), handlelength=2.2, columnspacing=1.2)
+    fig.legend(hs, [labels[k] for k in order if k in seen], loc="upper center", ncol=2 if PHONE else 5,
+               bbox_to_anchor=(0.5, 0.03 if PHONE else 0.01), handlelength=2.2, columnspacing=1.2)
     save(fig, "fig3-selectivity")
 
 
 # Figure 4: latency, median and 99th percentile, single queries on one core.
 def fig_latency():
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.7), gridspec_kw={"wspace": 0.55})
+    fig, axes = pair()
     for ax, flt in zip(axes, ["none", "user0.1"]):
         c = cell("nytimes", flt, "1t")
         rows = [("qenlo", c["qenlo_p50"], c["qenlo_p99"])]
@@ -260,13 +290,13 @@ def fig_latency():
         Line2D([], [], marker="o", color=SURFACE, markeredgecolor=INK2, linestyle="", markersize=5,
                label="99th percentile"),
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.02))
+    fig.legend(handles=handles, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 0.0 if PHONE else -0.02))
     save(fig, "fig4-latency")
 
 
 # Figure 5: ingest time.
 def fig_ingest():
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.7), gridspec_kw={"wspace": 0.55})
+    fig, axes = pair()
     for ax, ds in zip(axes, ["nytimes", "glove"]):
         ing = DATA["ingest"][ds]
         rows = sorted(((s, v) for s, v in ing.items() if s != "qenlo_py"), key=lambda r: -r[1])
@@ -285,7 +315,7 @@ def fig_ingest():
 
 # Figure 6: robustness. Each dot is one setup; x is the lead over the fastest other system.
 def fig_robustness():
-    fig, ax = plt.subplots(figsize=(7.2, 2.4))
+    fig, ax = plt.subplots(figsize=(3.6, 2.9) if PHONE else (7.2, 2.4))
     series = [
         ("Qenlo, AVX-512 VNNI build (main result)", "qenlo", COLOR["qenlo"]),
         ("Qenlo, AVX2-only build", "qenlo_avx2", COLOR["faiss-flat"]),
@@ -303,26 +333,33 @@ def fig_robustness():
         ax.scatter(vals, [row + j for j in jitter], s=22, color=col, edgecolor=SURFACE, linewidth=0.8,
                    zorder=3)
         wins = sum(v > 1 for v in vals)
-        ax.text(16.5, row, f"{wins} of {len(vals)} ahead · smallest {vals[0]:.2f}×", va="center",
-                fontsize=8, color=INK)
+        note = f"{wins} of {len(vals)} ahead · smallest {vals[0]:.2f}×"
+        if PHONE:  # label each row above its dots; there is no room beside them
+            short = {"qenlo": "Main build", "qenlo_avx2": "AVX2-only build", "qenlo_py": "Python SDK"}[key]
+            ax.text(0.72, row - 0.42, f"{short}: {note}", fontsize=7.2, color=INK, va="center")
+        else:
+            ax.text(16.5, row, note, va="center", fontsize=8, color=INK)
     ax.axvline(1, color=INK, linewidth=1, zorder=2)
-    ax.text(1.03, 2.55, "level with the fastest other system", fontsize=7.4, color=INK2)
+    ax.text(1.03, 2.55, "level with the fastest" if PHONE else "level with the fastest other system",
+            fontsize=7.4, color=INK2)
     ax.set_xscale("log")
     ax.set_xlim(0.7, 16)
     ax.set_xticks([1, 2, 4, 8, 16], ["1×", "2×", "4×", "8×", "16×"])
-    ax.set_ylim(2.7, -0.6)
-    ax.set_yticks(range(3), [s[0] for s in series])
+    ax.set_ylim(2.7, -0.75 if PHONE else -0.6)
+    ax.set_yticks(range(3), [] if PHONE else [s[0] for s in series])
     ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("Speed relative to the fastest other system in the same setup (log scale)")
+    ax.set_xlabel("Speed relative to the fastest other system\n(log scale)" if PHONE else
+                  "Speed relative to the fastest other system in the same setup (log scale)")
     grid(ax, "x")
     save(fig, "fig6-robustness")
 
 
 if __name__ == "__main__":
-    fig_overview()
-    fig_heatmap()
-    fig_selectivity()
-    fig_latency()
-    fig_ingest()
-    fig_robustness()
+    for PHONE in ([False, True] if DARK else [False]):
+        fig_overview()
+        fig_heatmap()
+        fig_selectivity()
+        fig_latency()
+        fig_ingest()
+        fig_robustness()
     print(sorted(p.name for p in OUT.iterdir()))

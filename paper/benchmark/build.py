@@ -16,7 +16,7 @@ DATA = json.loads((HERE / "build/data.json").read_text(encoding="utf-8"))
 
 NAME = {
     "qenlo": "Qenlo",
-    "faiss-flat": "FAISS flat",
+    "faiss-flat": "FAISS",
     "usearch-exact": "usearch",
     "qdrant-edge": "Qdrant Edge",
     "qdrant-grpc": "Qdrant (gRPC)",
