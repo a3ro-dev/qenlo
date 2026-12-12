@@ -16,7 +16,7 @@ DATA = json.loads((HERE / "build/data.json").read_text(encoding="utf-8"))
 
 NAME = {
     "qenlo": "Qenlo",
-    "faiss-flat": "FAISS flat",
+    "faiss-flat": "FAISS",
     "usearch-exact": "usearch",
     "qdrant-edge": "Qdrant Edge",
     "qdrant-grpc": "Qdrant (gRPC)",
@@ -89,11 +89,13 @@ def table_summary():
         for m in MODES:
             cs = cells(dataset=ds, mode=m)
             leads = [c["lead"] for c in cs]
-            rivals = collections.Counter(c["rival"]["system"] for c in cs).most_common(1)[0]
+            counts = collections.Counter(c["rival"]["system"] for c in cs).most_common()
+            top = [s for s, k in counts if k == counts[0][1]]
+            rivals = (" and ".join(NAME[s] for s in top), counts[0][1])
             body.append(
                 f"<tr><td>{DATASETS[ds][0]}</td><td>{MODE_LABEL[m]}</td><td class=num>{sum(l > 1 for l in leads)} of {len(cs)}</td>"
                 f"<td class=num>{min(leads):.1f}×</td><td class=num>{statistics.median(leads):.1f}×</td>"
-                f"<td class=num>{max(leads):.1f}×</td><td>{NAME[rivals[0]]} ({rivals[1]} of {len(cs)})</td></tr>"
+                f"<td class=num>{max(leads):.1f}×</td><td>{rivals[0]} ({rivals[1]} of {len(cs)}{" each" if " and " in rivals[0] else ""})</td></tr>"
             )
     allleads = [c["lead"] for c in DATA["cells"]]
     body.append(

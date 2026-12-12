@@ -110,7 +110,7 @@ code, pre, kbd { font-family: var(--mono); }
 .fig.wide { max-width: 1060px; }
 .fig.flush { margin-top: 0; }
 .fig-scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-.fig-scroll img { display: block; width: 100%; height: auto; }
+.fig-scroll picture, .fig-scroll img { display: block; width: 100%; height: auto; }
 .fig figcaption { color: var(--muted); font-size: 13.5px; margin-top: 10px; max-width: 80ch; }
 .limits { margin: 0; padding-left: 18px; color: #c4c1b9; display: grid; gap: 10px; font-size: 15px; }
 .method { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 44px; margin: 10px 0 0; }
@@ -184,9 +184,6 @@ sup { font-size: 10px; color: var(--orange); }
   .nav .btn { margin-left: auto; }
   .steps, .start-grid, .foot-top { grid-template-columns: 1fr; }
   .fig-scroll { padding: 10px; }
-  .fig-scroll img { min-width: 600px; }
-  .fig-scroll img[src*="fig3"] { min-width: 880px; }
-  .fig-scroll img[src*="fig6"] { min-width: 760px; }
   .systems li { grid-template-columns: 1fr; gap: 2px; }
   .related { padding: 22px 20px; }
   .block h2 { font-size: 24px; }

@@ -37,7 +37,7 @@ Qenlo is the core database. [qenlo-memory](https://github.com/a3ro-dev/qenlo-mem
 
 ## Exact filtered search on one CPU (12 Dec 2026)
 
-On a 4 vCPU Xeon at 2.1 GHz with AVX-512 VNNI and no GPU, Qenlo was the fastest of the systems tested at exact top-10 cosine search in all 36 setups: two datasets (NYTimes 290k × 256 and GloVe 1.18M × 100), six filters from none down to one user inside a time window, and three ways of running queries. Every result matched the FP64 reference distance for distance. The other systems were FAISS flat, usearch exact search, Qdrant 1.20 over gRPC, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy, each at the best exact setting I could find.
+On a 4 vCPU Xeon at 2.1 GHz with AVX-512 VNNI and no GPU, Qenlo was the fastest of the systems tested at exact top-10 cosine search in all 36 setups: two datasets (NYTimes 290k × 256 and GloVe 1.18M × 100), six filters from none down to one user inside a time window, and three ways of running queries. Every result matched the FP64 reference distance for distance. The other systems were FAISS (flat index), usearch exact search, Qdrant 1.20 over gRPC, Qdrant Edge, LanceDB, DuckDB, sqlite-vec and NumPy, each at the best exact setting I could find.
 
 ![Qenlo's lead over the fastest other system in each of the 36 setups](docs/img/exact-filtered-speedup.png)
 
@@ -45,7 +45,7 @@ The smallest lead was 1.9x, in batch throughput on NYTimes filtered to one user 
 
 ![Queries per second for single queries on all cores](docs/img/exact-filtered-qps.png)
 
-Qenlo is not the fastest to load data. FAISS loads both datasets about 4 to 6 times faster because it only copies normalized vectors and keeps no metadata, and DuckDB loads GloVe in 1.0 s against Qenlo's 1.4 to 1.6 s. Qenlo also keeps its int8 codes in two layouts, which costs one extra byte per dimension per row. All of this was measured on one machine and says nothing about other hardware. The full tables, every system's settings and the commands to rerun them are in the [results doc](docs/results-2026-12-12-exact-filtered.md), and the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/) writes up the design, results and limits.
+Qenlo is not the fastest to load data. FAISS loads both datasets about 4 to 6 times faster because it only copies normalized vectors and keeps no metadata, and DuckDB loads GloVe in 1.0 s against Qenlo's 1.5 to 1.6 s. Qenlo also keeps FP32 values plus int8 codes in two layouts, about 6 bytes per dimension per row against 4 for a plain float index; that is worked out from the storage layout, not measured. Qenlo's final runs came from a later session, with newer code, than the other systems' runs, and only Qenlo ran warm-up queries before timing; the paper's limitations section says how much each could matter. All of this was measured on one machine and says nothing about other hardware. The full tables, every system's settings and the commands to rerun them are in the [results doc](docs/results-2026-12-12-exact-filtered.md), and the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/) writes up the design, results and limits.
 
 ![Ingest time for each system on both datasets](docs/img/exact-filtered-ingest.png)
 
