@@ -92,7 +92,7 @@ function best(r: Cell) {
     </div>
 
     <p class="rt-cap" id="rt-cap">
-      Queries per second, higher is better, {{ modeNote }}. Qenlo shows the range over two runs, and the margin divides the
+      Queries per second, higher is better, {{ modeNote }}. Qenlo shows the range over two runs, and the lead divides the
       slower run by the fastest other system.
     </p>
     <div class="rt-scroll" :class="{ every }" tabindex="0" role="region" aria-labelledby="rt-cap">
@@ -110,7 +110,7 @@ function best(r: Cell) {
               <th scope="col">Next fastest</th>
               <th scope="col" class="num speed">Its speed</th>
             </template>
-            <th scope="col" class="num">Margin</th>
+            <th scope="col" class="num">Lead</th>
           </tr>
         </thead>
         <tbody>
