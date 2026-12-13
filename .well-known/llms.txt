@@ -29,6 +29,7 @@ Qenlo is an embedded vector database for durable, exact, metadata-filtered retri
 
 ## Architecture and storage
 
+- [Codebase map](https://a3ro-dev.github.io/qenlo/docs/codebase-map.md): Where each file is, why it is built that way, and what each design choice gained and cost
 - [Architecture specification](https://a3ro-dev.github.io/qenlo/docs/architecture.md): CoreStore, transaction lifecycle, lock protocols, and visibility
 - [.qn storage format](https://a3ro-dev.github.io/qenlo/docs/qn-format-v1.md): Binary file layout, little-endian specs, and atomic exchange semantics
 - [Recovery policy](https://a3ro-dev.github.io/qenlo/docs/recovery-policy.md): Deterministic recovery, fail-closed boundaries, and operator contracts

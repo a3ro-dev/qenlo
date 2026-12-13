@@ -215,6 +215,7 @@ Benchmark commands and evidence requirements are documented in the [benchmark pr
 - [Feature matrix](docs/feature-matrix.md)
 - [Prioritized roadmap](docs/prioritized-roadmap.md)
 - [Implementation status](docs/implementation-status.md)
+- [Codebase map](docs/codebase-map.md): where each file is, why, and what each design choice gained and cost
 - [Contributing](CONTRIBUTING.md)
 - [Security model](SECURITY.md)
 

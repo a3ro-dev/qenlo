@@ -23,6 +23,7 @@ DOCS_CATALOG = [
         ("docs/sdks/swift.md", "Swift SDK", "Swift bindings over the shared C ABI"),
     ]),
     ("Architecture and storage", [
+        ("docs/codebase-map.md", "Codebase map", "Where each file is, why it is built that way, and what each design choice gained and cost"),
         ("docs/architecture.md", "Architecture specification", "CoreStore, transaction lifecycle, lock protocols, and visibility"),
         ("docs/qn-format-v1.md", ".qn storage format", "Binary file layout, little-endian specs, and atomic exchange semantics"),
         ("docs/recovery-policy.md", "Recovery policy", "Deterministic recovery, fail-closed boundaries, and operator contracts"),
