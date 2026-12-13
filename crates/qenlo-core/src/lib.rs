@@ -2223,7 +2223,8 @@ mod pool {
                             loop {
                                 let job = jobs.lock().unwrap_or_else(|e| e.into_inner()).recv();
                                 let Ok(job) = job else { return };
-                                // A panicking part is reported by the caller; the worker survives.
+                                // Jobs catch their own panics and send them to the caller; this
+                                // second catch only keeps the worker alive.
                                 let _ = catch_unwind(AssertUnwindSafe(job));
                             }
                         })
@@ -2246,11 +2247,12 @@ mod pool {
         if parts <= 1 {
             return (0..parts).map(task).collect();
         }
-        let (sender, results) = mpsc::channel::<(usize, T)>();
+        let (sender, results) = mpsc::channel::<(usize, std::thread::Result<T>)>();
         for part in 1..parts {
             let sender = sender.clone();
             let job: Box<dyn FnOnce() + Send + '_> = Box::new(move || {
-                let _ = sender.send((part, task(part)));
+                // Send the panic payload too, so the caller re-raises the worker's own message.
+                let _ = sender.send((part, catch_unwind(AssertUnwindSafe(|| task(part)))));
             });
             // SAFETY: only the lifetime is erased. This function does not return or unwind until
             // `results` disconnects, which happens only once every job has dropped its sender by
@@ -2261,14 +2263,21 @@ mod pool {
         }
         drop(sender);
         let first = catch_unwind(AssertUnwindSafe(|| task(0)));
-        let mut slots: Vec<Option<T>> = (0..parts).map(|_| None).collect();
+        let mut slots: Vec<Option<std::thread::Result<T>>> = (0..parts).map(|_| None).collect();
         for (part, result) in results {
             slots[part] = Some(result);
         }
-        slots[0] = Some(first.unwrap_or_else(|panic| resume_unwind(panic)));
+        slots[0] = Some(first);
         slots
             .into_iter()
-            .map(|slot| slot.expect("a qenlo scan worker panicked"))
+            .map(|slot| {
+                match slot
+                    .expect("a qenlo scan part was dropped before it ran (the pool queue closed)")
+                {
+                    Ok(value) => value,
+                    Err(panic) => resume_unwind(panic),
+                }
+            })
             .collect()
     }
 }
@@ -2751,6 +2760,28 @@ mod tests {
         } else {
             assert_eq!(large, cpu_distance_path());
         }
+    }
+
+    #[test]
+    fn scan_pool_reraises_the_worker_panic_message() {
+        if pool::threads() < 2 {
+            return; // No pool worker on a one-thread host; part 1 would never run.
+        }
+        let caught = std::panic::catch_unwind(|| {
+            pool::run(2, &|part| {
+                assert!(part != 1, "part one failed on purpose");
+                part
+            })
+        })
+        .expect_err("a panicking part must fail the whole run");
+        let message = caught
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| caught.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+            .unwrap_or_default();
+        assert!(message.contains("part one failed on purpose"), "{message}");
+        // The pool still works after a panic.
+        assert_eq!(pool::run(2, &|part| part * 10), vec![0, 10]);
     }
 
     #[test]
