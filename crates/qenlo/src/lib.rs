@@ -1476,6 +1476,17 @@ impl CollectionState {
             })])?;
             return Ok(());
         }
+        // Same memory budget as commit(), so an in-memory collection cannot grow past
+        // max_load_bytes one add at a time.
+        storage::check_store_admission(
+            self.store.dimension(),
+            self.store
+                .len()
+                .checked_add(1)
+                .ok_or_else(|| Error::Storage("record capacity exceeded".into()))?,
+            self.storage_options.max_load_bytes,
+        )
+        .map_err(|error| Error::Storage(error.to_string()))?;
         let previous_generation = self.store.generation();
         self.store.add(id, user_id, timestamp, vector)?;
         self.finish_mutation(previous_generation, &[id]);
@@ -2181,6 +2192,35 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("qenlo-api-{label}-{}-{nonce}", std::process::id()))
+    }
+
+    #[test]
+    fn in_memory_add_respects_the_load_budget_like_commit() {
+        block_on(async {
+            // Two 2D rows fit in 1,256 bytes (see storage admission tests); a third does not.
+            let options = StorageOptions {
+                max_load_bytes: 1256,
+            };
+            let collection = Collection::new_with_options(CollectionConfig::cpu_exact(2), options)
+                .await
+                .unwrap();
+            collection.add(1, 0, 0, &[1.0, 0.0]).unwrap();
+            collection.add(2, 0, 0, &[0.0, 1.0]).unwrap();
+            assert!(matches!(
+                collection.add(3, 0, 0, &[1.0, 1.0]),
+                Err(Error::Storage(_))
+            ));
+            assert!(matches!(
+                collection.commit(&[Mutation::Add(NewRecord {
+                    id: 3,
+                    user_id: 0,
+                    timestamp: 0,
+                    vector: vec![1.0, 1.0],
+                })]),
+                Err(Error::Storage(_))
+            ));
+            assert_eq!(collection.stats().live_rows, 2);
+        });
     }
 
     #[test]
