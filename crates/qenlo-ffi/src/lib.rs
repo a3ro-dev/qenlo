@@ -100,7 +100,10 @@ fn duration_ns(value: web_time::Duration) -> String {
 }
 
 fn set_error(error: impl ToString) {
-    LAST_ERROR.with(|message| *message.borrow_mut() = error.to_string());
+    // qenlo_last_error returns a C string, so an interior NUL (from a caller-supplied path or
+    // name echoed in a message) is replaced instead of panicking there.
+    let message = error.to_string().replace('\0', "\u{FFFD}");
+    LAST_ERROR.with(|stored| *stored.borrow_mut() = message);
 }
 
 fn clear_error() {
@@ -1103,7 +1106,7 @@ pub unsafe extern "C" fn qenlo_collection_free(handle: *mut QenloCollection) {
 pub extern "C" fn qenlo_last_error() -> *mut c_char {
     let message = LAST_ERROR.with(|value| value.borrow().clone());
     CString::new(message)
-        .expect("stored error contains no NUL")
+        .expect("set_error strips NUL bytes")
         .into_raw()
 }
 
@@ -1123,6 +1126,20 @@ pub unsafe extern "C" fn qenlo_string_free(value: *mut c_char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_error_survives_an_interior_nul() {
+        set_error("bad\0path");
+        let message = qenlo_last_error();
+        // SAFETY: qenlo_last_error returns an owned, NUL-terminated allocation.
+        let text = unsafe { CStr::from_ptr(message) }
+            .to_str()
+            .unwrap()
+            .to_owned();
+        // SAFETY: returned by this library and freed once.
+        unsafe { qenlo_string_free(message) };
+        assert_eq!(text, "bad\u{FFFD}path");
+    }
 
     unsafe fn take_string(value: *mut c_char) -> String {
         assert!(!value.is_null());

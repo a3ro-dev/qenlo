@@ -52,8 +52,10 @@ public final class MainActivity extends Activity {
         setBusy(true, "Running native suite. Do not background the app.");
         String selected = profile.getSelectedItem().toString();
         worker.execute(() -> {
-            String raw = NativeLab.run(selected);
             try {
+                // Inside the try: a missing or wrong-ABI native library throws LinkageError here,
+                // which must end the run with a message instead of killing the worker thread.
+                String raw = NativeLab.run(selected);
                 JSONObject json = new JSONObject(raw);
                 if (json.has("bridge_error")) throw new IOException(json.getString("bridge_error"));
                 json.put("install_id", installId()); json.put("target", "android-arm64");
@@ -64,7 +66,7 @@ public final class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) json.put("thermal_state", Integer.toString(power.getCurrentThermalStatus()));
                 report = json.toString(); write(new File(getFilesDir(), "last-run.json"), report);
                 runOnUiThread(() -> { setBusy(false, "Suite complete. Result retained locally."); showSummary(); });
-            } catch (Exception error) { runOnUiThread(() -> setBusy(false, "Suite failed: " + error.getMessage())); }
+            } catch (Exception | LinkageError error) { runOnUiThread(() -> setBusy(false, "Suite failed: " + error.getMessage())); }
         });
     }
 
