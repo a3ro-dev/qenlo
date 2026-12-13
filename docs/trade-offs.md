@@ -19,7 +19,7 @@ Canonical vectors, metadata indexes, and prepared scan layouts consume host memo
 
 ### CPU performance
 
-CPU is the default and wins when filtering leaves few candidates. Since beta.2 the exact scan runs certified FP32 at any size and splits large queries across threads. On a 12-thread laptop (100k rows, 384 dimensions, k=10) 30,000 eligible rows went from 6.6 to 3.3 ms and 100,000 from 15.2 to 6.6 ms. That is still not a bound on optimized libraries: earlier retained runs had FAISS Flat and Torch CPU roughly nine times faster on one filtered batch cell, and that gap has not been re-measured against the new scan.
+CPU is the default and wins when filtering leaves few candidates. Since beta.2 the exact scan runs certified FP32 at any size and splits large queries across threads. On a 12-thread laptop (100k rows, 384 dimensions, k=10) 30,000 eligible rows went from 6.6 to 3.3 ms and 100,000 from 15.2 to 6.6 ms. Earlier retained runs had FAISS Flat and Torch CPU roughly nine times faster on one filtered batch cell. The December 2026 int8 scan was re-measured against FAISS Flat and seven other systems on one 4 vCPU Xeon and was faster in all 36 setups ([results](results-2026-12-12-exact-filtered.md)); that is one x86 machine, and Torch CPU was not in that run.
 
 ### GPU portability
 

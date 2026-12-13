@@ -6,12 +6,15 @@
 
 - large exact CPU scans read a quarter of the bytes. each row now also keeps an
   int8 copy with one scale; `ExactScan::Auto` scores int8 first once E reaches
-  4,096 rows, keeps every row whose deterministic error bound could put it in
-  the top k, and rescores those in FP64. results are identical to the FP64
+  4,096 rows (1,024 with AVX-512 VNNI), keeps every row whose deterministic
+  error bound could put it in the top k, and rescores those in FP64. results are identical to the FP64
   reference (near-tie test included). `ExactScan::Int8` forces it on one
   thread. single-thread int8 was 0.31-0.51x of certified FP32 at E=100k on six
   cloud CPUs; on the laptop Auto P95 went 5.7 -> 1.9 ms at E=100k and
-  1.0 -> 0.8 ms at E=10k. `cpu_distance_path` reports `Int8Avx2Certified`.
+  1.0 -> 0.8 ms at E=10k. `cpu_distance_path` reports `Int8Avx512VnniCertified`,
+  `Int8Avx2Certified`, `Int8NeonCertified` or `Int8PortableCertified`; the new
+  `cpu_distance_path_for(rows, dimension)` also accounts for the dimension
+  (int8 runs only up to 65,536 dimensions).
 - rows live in 1,024-row chunks instead of one growing buffer, so `add` no
   longer copies the whole store when it grows: at 100k x 384 the add-built heap
   went 2,226 -> 2,047 B/row and the build peak 348 -> 196 MiB.
@@ -22,8 +25,30 @@
   on a few devices. batches of 8 or more and matching tuning profiles still
   route to the GPU; `WgpuRequired` is unchanged.
 - costs: `add` is about 16% slower (2.36 -> 2.73 us, quantization), a store
-  reopened from disk holds about 400 B/row more (the int8 copy), and certified
+  reopened from disk holds about 2 bytes per dimension plus 20 B per row more
+  (int8 codes in two layouts, a scale and a sum; about 790 B at D=384), and certified
   FP32 at E=1k is about 3 us slower.
+
+### platforms
+
+- CI now builds and tests on Linux ARM64, macOS ARM64 and Windows x64 on every
+  pull request, runs the ARMv7 and AVX2-only kernel paths, checks Android, iOS,
+  i686, RISC-V and wasm32 (qenlo-core only) builds, and builds the Android and
+  iOS libraries. release artifacts add Linux ARM64 (manylinux_2_28), Intel macOS
+  and Windows ARM64.
+- qenlo-core builds on targets other than x86-64 and ARM64 (it failed to compile
+  on wasm32, 32-bit ARM and RISC-V).
+
+### fixed
+
+- a panic inside a parallel scan re-raises its own message.
+- WAL publication reads HEAD before the rename, so a failure after the WAL is
+  in place reports `CommitUncertain`; stale `.pending` files are removed on open.
+- in-memory `Collection::add` respects `max_load_bytes`.
+- every SDK reads the `close()` error before freeing the handle; Go keeps the
+  native call and its error read on one OS thread; Python waits for calls in
+  flight before closing.
+- the Android JNI bridge no longer aborts on a Rust panic.
 
 ## 0.1.0-beta.2 - 2026-10-25
 

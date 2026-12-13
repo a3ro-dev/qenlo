@@ -37,9 +37,10 @@ Qenlo is the core database, and these docs cover only Qenlo. [qenlo-memory](http
 
 ## What is new in this release
 
-- Exact CPU search runs certified FP32 at any size and splits large queries across threads. The old 4,096-row cliff is gone.
-- Exact GPU search selects top-k with a tiled kernel, 3 to 4.5 times faster on the device at 10k or more eligible rows.
-- Results are unchanged: every mode is checked against an FP64 reference.
+- Large exact CPU scans score compact int8 codes first, keep every row whose error bound could reach the top k, and rescore those in FP64, so they read about a quarter of the bytes. Kernels: AVX-512 VNNI, AVX2, ARM NEON, and a portable fallback.
+- On one 4 vCPU Xeon, Qenlo was the fastest of the systems tested at exact filtered top-10 search in all 36 setups. See [exact filtered search](results-2026-12-12-exact-filtered.md) for the method and limits.
+- Builds and tests run on Linux, macOS and Windows on x64 and ARM64, plus Android and iOS, on every pull request.
+- Results are unchanged: every mode is checked against an FP64 reference, and a scale check compared 3,200 results up to 4M rows with an independent brute force.
 
 Full notes are in the [changelog](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md).
 

@@ -45,7 +45,7 @@ The smallest lead was 1.9x, in batch throughput on NYTimes filtered to one user 
 
 ![Queries per second for single queries on all cores](docs/img/exact-filtered-qps.png)
 
-Qenlo is not the fastest to load data. FAISS loads both datasets about 4 to 6 times faster because it only copies normalized vectors and keeps no metadata, and DuckDB loads GloVe in 1.0 s against Qenlo's 1.5 to 1.6 s. Qenlo also keeps FP32 values plus int8 codes in two layouts, about 6 bytes per dimension per row against 4 for a plain float index; that is worked out from the storage layout, not measured. Qenlo's final runs came from a later session, with newer code, than the other systems' runs, and only Qenlo ran warm-up queries before timing; the paper's limitations section says how much each could matter. All of this was measured on one machine and says nothing about other hardware. The full tables, every system's settings and the commands to rerun them are in the [results doc](docs/results-2026-12-12-exact-filtered.md), and the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/) writes up the design, results and limits.
+Qenlo is not the fastest to load data. FAISS loads both datasets about 4 to 6 times faster because it only copies normalized vectors and keeps no metadata, and DuckDB loads GloVe in 1.0 s against Qenlo's 1.5 to 1.6 s. Qenlo also keeps FP32 values plus int8 codes in two layouts, about 6 bytes per dimension per row for the vectors against 4 for a plain float index, before per-row ids, metadata and indexes; that is worked out from the storage layout, not measured. Qenlo's final runs came from a later session, with newer code, than the other systems' runs (with the code from the session the others ran in, Qenlo lost 3 of the 36 setups, two by under 1%), and only Qenlo ran warm-up queries before timing; the paper's limitations section says how much each could matter. All of this was measured on one machine and says nothing about other hardware. The full tables, every system's settings and the commands to rerun them are in the [results doc](docs/results-2026-12-12-exact-filtered.md), and the [benchmark paper](https://a3ro-dev.github.io/qenlo/paper/) writes up the design, results and limits.
 
 ![Ingest time for each system on both datasets](docs/img/exact-filtered-ingest.png)
 
@@ -62,10 +62,10 @@ Every row below returns exact results (recall 1.000) from one embedded file. The
 | GPU vs FAISS flat (CPU), 100k × 768, k=1 | 0.90 ms | 14.8 ms | **16.5x** |
 | GPU vs FAISS flat (CPU), 25k × 384, batch 64 | 1.26 ms | 25.3 ms | **20x** |
 | Filter-first CPU vs FAISS flat (CPU), 50k × 384, 0.1% eligible | 7.5 µs | 29.3 µs | **3.9x** |
-| Qenlo GPU vs Qenlo CPU, 100k × 768, batch 8, k=64 | 0.90 ms | 28.6 ms | **32x** |
+| Qenlo GPU vs Qenlo CPU, 100k × 768, batch 8, k=64, 10% eligible | 0.90 ms | 28.6 ms | **32x** |
 | Qenlo GPU vs Qenlo CPU, laptop RTX 4050, 100k × 384 | 3.24 ms | 16.66 ms | **5.1x** (3.6x to 6.8x) |
 
-\* All numbers are P95 call latency from retained raw files: [RunPod RTX 3070 cohort](benchmarks/runpod/2026-09-02-bb51987/README.md), [RTX 4090 matrix](research/artifacts/runpod-small-2026-09-05/report/performance-matrix.csv), and the [laptop record](docs/results-2026-08-28.md). They were measured on those machines and aren't a ranking. The FAISS in the rows above is `faiss-cpu` flat; Chroma's number includes its Python API; the 4090 cells have 3 repetitions for the baselines. Qenlo does not win everywhere: FAISS HNSW answers the 100k × 384 cell in 1.5 ms against Qenlo's 12.9 ms exact, FAISS on a GPU beat the Qenlo CUDA prototype by 1.29x at 1M × 768, a plain PyTorch CUDA matmul beat Qenlo's GPU path in several 4090 cells, and at 1% selectivity the laptop CPU beats the laptop GPU. The full table, losses included, is on the [highlights page](docs/highlights.md).
+\* All numbers are P95 call latency from retained raw files: [RunPod RTX 3070 cohort](benchmarks/runpod/2026-09-02-bb51987/README.md), [RTX 4090 matrix](research/artifacts/runpod-small-2026-09-05/report/performance-matrix.csv), and the [laptop record](docs/results-2026-08-28.md). They were measured on those machines and aren't a ranking. The FAISS in the rows above is `faiss-cpu` flat; Chroma's number includes its Python API; the 4090 cells have 3 repetitions for the baselines. Qenlo does not win everywhere: FAISS HNSW answers the 100k × 384 cell in 1.5 ms against Qenlo's 12.9 ms exact, FAISS on a GPU beat the Qenlo CUDA prototype by 1.29x at 1M × 768, a plain PyTorch CUDA matmul beat Qenlo's GPU path in the four largest 4090 cells (including the 100k × 768 and 25k × 384 rows above), and the 4090 GPU rows used a candidate GPU selector that was later rejected, so they are not measurements of the shipped shader; and at 1% selectivity the laptop CPU beats the laptop GPU. The full table, losses included, is on the [highlights page](docs/highlights.md).
 
 ## Install
 
@@ -142,7 +142,7 @@ console.log(`Matched ID: ${response.results[0]?.id}`);
 | The compact-row GPU path ran in lower power states, and its device time varied across fresh processes and hosts | up to 4.6x device-time variation across five RTX 4090 pod hosts (4.2x on a fresh laptop process); the heavier path stayed within 1-7% | Device timestamps for specific query cells, not end-to-end latency; a small extra GPU load cut the light path's slow tail, but the predicted >=10% end-to-end gain failed on every GPU | [research/README.md](research/README.md) · [paper/v2/](paper/v2/) |
 | A fitted CPU/GPU routing rule failed its preregistered held-out gate | 235.7% maximum regret vs a 25% limit (rule fit on 31 development pairs) | Reverted; alpha.4's static routing shipped instead | [held-out gate report](research/data/processed/alpha5-router-heldout/report.md) |
 | A faster kernel does not imply a faster search call | qualitative | Host filtering, transfers, dispatch, and readback also cost time; Qenlo reports call latency and execution diagnostics separately so comparisons keep both in view | [benchmark protocol](docs/benchmark-protocol.md) · [execution reports](docs/concepts.md) |
-| Every retained evidence file is hashed and checked in CI | 1,833 git-tracked files | SHA-256 identities regenerated and diffed by the `research-evidence` CI job on every push and pull request | [research/README.md](research/README.md) · [CI map](docs/ci.md) |
+| Every retained evidence file is hashed and checked in CI | every file under `research/`, `benchmarks/`, `docs/reports/` and `benchmark-results/` (5,546 in December 2026) | SHA-256 identities regenerated and diffed by the `research-evidence` CI job on every push and pull request | [research/README.md](research/README.md) · [CI map](docs/ci.md) |
 
 The benchmark paper, [QENLO-BENCHMARK-PAPER.pdf](QENLO-BENCHMARK-PAPER.pdf) (also [on the web](https://a3ro-dev.github.io/qenlo/paper/)), covers the December 2026 exact filtered search results in full. The older GPU kernel paper is kept in [paper/archive/](paper/archive/qenlo-kernel-paper-2026-10.pdf). Read the [verification notes](docs/verification.md) before quoting any number above; each row links to its limits as well as its headline.
 
@@ -168,7 +168,7 @@ Qenlo has strong correctness, recovery, and evidence-preservation tests. These a
 
 | Path | Role | Important limit |
 | --- | --- | --- |
-| CPU exact | Default exhaustive search | Qenlo measurements do not bound optimized CPU libraries |
+| CPU exact | Default exhaustive search | Fastest of the systems tested in December 2026, but on one 4 vCPU Xeon only; other CPUs are unmeasured |
 | WGPU exact | Optional exhaustive acceleration | Adapter and driver support vary; fixed costs can dominate small eligible sets |
 | USearch HNSW | Optional approximate search | Recall must be measured for the actual data and filters |
 | PyTorch tensor | Optional Python exhaustive snapshot | Derived, not durable; CUDA and CPU measured, MPS unverified |
@@ -191,7 +191,7 @@ cargo run -p qenlo-browser -- ./demo.qenlo
 cargo run -p qenlo-browser -- --web ./demo.qenlo --port 3456
 ```
 
-The terminal UI's `?` tab is a function browser covering all 33 public `Collection` methods, with `/` to type-to-filter by name, group, or summary; an automated test fails if the catalog drifts from the real API. See the [browser guide](docs/browser.md).
+The terminal UI's `?` tab is a function browser covering all 34 public `Collection` methods, with `/` to type-to-filter by name, group, or summary; an automated test fails if the catalog drifts from the real API. See the [browser guide](docs/browser.md).
 
 ## Verify the workspace
 

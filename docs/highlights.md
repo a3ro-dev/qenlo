@@ -18,7 +18,7 @@ Latencies are P95 call latency. Lower is better. Every Qenlo row has recall 1.00
 | GPU vs FAISS flat (CPU), 100k × 768, batch 8, k=64, 10% eligible | 0.90 ms | 3.06 ms | **3.4x** |
 | Filter-first CPU vs FAISS flat (CPU), 50k × 384, 0.1% eligible | 7.5 µs | 29.3 µs | **3.9x** |
 | Filter-first CPU vs FAISS flat (CPU), 10k × 384, 1% eligible | 8.2 µs | 27.6 µs | **3.4x** |
-| Qenlo GPU vs Qenlo CPU, 100k × 768, batch 8, k=64 | 0.90 ms | 28.6 ms | **32x** |
+| Qenlo GPU vs Qenlo CPU, 100k × 768, batch 8, k=64, 10% eligible | 0.90 ms | 28.6 ms | **32x** |
 | Qenlo GPU vs Qenlo CPU, 25k × 384, batch 64 | 1.26 ms | 69.1 ms | **55x** |
 | Qenlo GPU vs Qenlo CPU, 100k × 384, batch 16 | 4.05 ms | 68.1 ms | **17x** |
 | Qenlo GPU vs Qenlo CPU, laptop RTX 4050, 100k × 384 | 3.24 ms | 16.66 ms | **5.1x** (3.6x to 6.8x) |
@@ -29,6 +29,7 @@ Latencies are P95 call latency. Lower is better. Every Qenlo row has recall 1.00
 - **FAISS is CPU here.** The 4090 runs used `faiss-cpu` 1.15.0, flat inner product, on pre-filtered rows. Its filter preparation is reported separately and is not in the FAISS latency.
 - **Few repetitions.** The FAISS cells have 3 repetitions. The laptop cell has 5 and a bootstrap interval. Treat the ratios as direction and size, not decimals.
 - **Chroma crosses an API boundary.** Its latency includes the Python call, bindings and serialization. Qenlo's number is a Rust in-process call. The Chroma cell also used 20 evaluation queries.
+- **The 4090 GPU rows used a rejected selector.** Those runs carried a candidate top-k selector that won 5 and lost 7 of 12 paired cells against the simpler one, and the shipped shader keeps the simpler selector. The 4090 Qenlo GPU numbers are therefore not measurements of the released code; see [implementation status](implementation-status.md).
 - **Exact vs approximate.** LanceDB flat and FAISS flat are exact. Milvus Lite, Chroma and FAISS HNSW are approximate, with recall of 0.998 to 0.999 in the 3070 cohort.
 
 ## Where Qenlo does not win
@@ -37,7 +38,7 @@ Latencies are P95 call latency. Lower is better. Every Qenlo row has recall 1.00
 | --- | --- |
 | 100k × 384, RTX 3070 pod | FAISS HNSW answers in 1.49 ms, Chroma in 3.78 ms, Qenlo USearch in 5.09 ms. Qenlo exact CPU takes 12.9 ms and FAISS exact flat takes 10.2 ms. |
 | 1M × 768, A6000, 1% eligible | FAISS on a GPU is 0.132 ms. The Qenlo CUDA prototype is 0.171 ms, 1.29x slower. It was a PyTorch prototype, not the shipped Rust and WGPU path. cuVS runs failed. |
-| Small collections | Plain PyTorch CUDA matmul beats Qenlo's GPU path in several 4090 cells, for example 0.52 ms against 1.26 ms at 25k × 384, batch 64. |
+| Large GPU batches | Plain PyTorch CUDA matmul beats Qenlo's GPU path in the four largest 4090 cells, for example 0.52 ms against 1.26 ms at 25k × 384, batch 64, and 0.38 ms against 0.90 ms at 100k × 768, batch 8. Qenlo's GPU path is faster in the smaller and filtered cells. |
 | Laptop, 1% eligible | The Qenlo CPU path (0.23 ms) beats its own GPU paths (0.68 ms and 2.88 ms). |
 | Qenlo GPU on the 3070 pod | No result. The container's Vulkan driver failed to load, so Qenlo failed closed instead of reporting CPU time as GPU time. |
 
