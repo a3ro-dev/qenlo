@@ -56,25 +56,113 @@ jobs:
       - name: Check release-sensitive documentation
         run: python scripts/check_docs.py
 
-  # ── Cross-platform: only on main merges and tags ───────────────────
+  # ── Cross-platform: every PR, so a break on ARM, macOS or Windows is seen before merge ──
+  # macos-15 and ubuntu-24.04-arm are real ARM64 machines, so the NEON kernels run here.
   cross-platform:
-    if: github.event_name == 'push'
     needs: lint
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [ubuntu-24.04-arm, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.98.0 --profile minimal --component clippy --no-self-update
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy lints (code behind ARM or OS cfgs is only linted here)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Workspace tests
+        run: cargo test --workspace
+
+  # Every scan path must give the same exact answers. The x86 runner may or may not have
+  # AVX-512 VNNI, so the AVX2 path is forced once, and the production 1024-row chunk size
+  # (tests normally use 8-row chunks) is exercised with --cfg qenlo_probe.
+  kernel-paths:
+    needs: lint
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned Rust
         run: rustup toolchain install 1.98.0 --profile minimal --no-self-update
       - uses: Swatinem/rust-cache@v2
-      - name: Workspace tests
-        run: cargo test --workspace
+      - name: Report the CPU features this runner has
+        run: grep -o -w -E 'avx2|fma|avx512f|avx512bw|avx512vl|avx512_vnni' /proc/cpuinfo | sort | uniq -c
+      - name: Core tests with AVX-512 disabled (AVX2 kernels)
+        run: QENLO_NO_AVX512=1 cargo test -p qenlo-core
+      - name: Core tests at the production chunk size
+        run: RUSTFLAGS="--cfg qenlo_probe" cargo test -p qenlo-core
+      - name: Core tests on 32-bit ARMv7 under qemu (portable int8 kernels, 32-bit usize)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-user gcc-arm-linux-gnueabihf
+          rustup target add armv7-unknown-linux-gnueabihf --toolchain 1.98.0
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER="qemu-arm -L /usr/arm-linux-gnueabihf"
+          cargo test -p qenlo-core --target armv7-unknown-linux-gnueabihf
+
+  # Compile and lint for targets no runner executes: mobile, 32-bit, RISC-V and WebAssembly.
+  # qenlo-core must build everywhere; the durable `qenlo` crate and the C ABI need a
+  # filesystem and blocking locks, so they are checked on every target except wasm32.
+  cross-compile:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust and targets
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --no-self-update
+          rustup target add --toolchain 1.98.0 \
+            aarch64-linux-android armv7-linux-androideabi x86_64-linux-android \
+            aarch64-apple-ios aarch64-apple-ios-sim i686-unknown-linux-gnu \
+            riscv64gc-unknown-linux-gnu wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Lint qenlo-core, qenlo and qenlo-ffi on each target
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android \
+                        aarch64-apple-ios aarch64-apple-ios-sim i686-unknown-linux-gnu \
+                        riscv64gc-unknown-linux-gnu; do
+            echo "::group::$target"
+            cargo clippy --locked -p qenlo-core -p qenlo -p qenlo-ffi --target "$target" -- -D warnings
+            echo "::endgroup::"
+          done
+          cargo clippy --locked -p qenlo-core --target wasm32-unknown-unknown -- -D warnings
+
+  # Build the Android and iOS libraries with the real NDK and Xcode toolchains.
+  android:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust, Android targets and cargo-ndk
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          rustup target add --toolchain 1.98.0 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the C ABI and the device-lab bridge for three Android ABIs
+        run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build --locked --release -p qenlo-ffi -p qenlo-mobile
+
+  ios:
+    needs: lint
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust and iOS targets
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          rustup target add --toolchain 1.98.0 aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the C ABI and the device-lab bridge for iOS device and simulator
+        run: |
+          for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+            cargo build --locked --release -p qenlo-ffi -p qenlo-mobile --target "$target"
+          done
 
   windows-arm64-compile:
-    if: github.event_name == 'push'
+    needs: lint
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,5 +170,5 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal --no-self-update
           rustup target add aarch64-pc-windows-msvc --toolchain 1.98.0
-      - name: Check AArch64 NEON and storage
-        run: cargo check -p qenlo --target aarch64-pc-windows-msvc
+      - name: Check AArch64 NEON, storage and the C ABI
+        run: cargo check --locked -p qenlo -p qenlo-ffi --target aarch64-pc-windows-msvc

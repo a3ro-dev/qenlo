@@ -110,6 +110,46 @@ jobs:
         working-directory: sdk/kotlin
         run: gradle --no-daemon build
 
+  # The Linux job above covers every SDK; this one runs the Python and TypeScript suites against a
+  # library built on each other desktop OS and on ARM Linux, so a loader or ABI break there shows up
+  # on the pull request instead of after a release.
+  sdk-desktop-matrix:
+    name: ${{ matrix.os }} Python and TypeScript
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            lib: libqenlo_ffi.so
+          - os: macos-15
+            lib: libqenlo_ffi.dylib
+          - os: windows-latest
+            lib: qenlo_ffi.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.98.0 --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: pnpm, cache-dependency-path: sdk/typescript/pnpm-lock.yaml }
+      - name: Build the shared library
+        run: cargo build --locked --release -p qenlo-ffi
+      - name: Python and TypeScript runtime conformance
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QENLO_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release/${{ matrix.lib }}"
+          python -m pip install --disable-pip-version-check pytest numpy
+          PYTHONPATH="$GITHUB_WORKSPACE/sdk/python/src" python -m pytest sdk/python/tests -q
+          cd sdk/typescript
+          pnpm install --frozen-lockfile
+          pnpm test
+
   rust-public-api:
     runs-on: ubuntu-24.04
     steps:

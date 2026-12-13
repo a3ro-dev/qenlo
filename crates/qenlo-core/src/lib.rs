@@ -1657,17 +1657,20 @@ pub fn cpu_distance_path_for_eligible_count(eligible_rows: usize) -> CpuDistance
     }
     #[cfg(target_arch = "aarch64")]
     {
-        return CpuDistancePath::Fp32NeonCertified;
+        CpuDistancePath::Fp32NeonCertified
     }
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
-        return CpuDistancePath::Fp32Avx2FmaCertified;
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            return CpuDistancePath::Fp32Avx2FmaCertified;
+        }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        if std::is_x86_feature_detected!("avx2") {
+            return CpuDistancePath::Fp32Avx2Certified;
+        }
+        reference_cpu_distance_path()
     }
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    if std::is_x86_feature_detected!("avx2") {
-        return CpuDistancePath::Fp32Avx2Certified;
-    }
-    reference_cpu_distance_path()
 }
 
 fn reference_cpu_distance_path() -> CpuDistancePath {
@@ -1681,6 +1684,7 @@ fn reference_cpu_distance_path() -> CpuDistancePath {
         if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
             return CpuDistancePath::Avx2Fma;
         }
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         if std::is_x86_feature_detected!("avx2") {
             return CpuDistancePath::Avx2;
         }

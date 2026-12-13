@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One native library per platform. Linux builds use cargo-zigbuild against glibc 2.28, so the
+  # manylinux_2_28 wheel tag is true (a plain ubuntu-24.04 build needs glibc 2.34). The same
+  # library is reused by the npm, Go and Kotlin packages below.
   native:
     name: ${{ matrix.key }} native and Python
     strategy:
@@ -21,20 +24,43 @@ jobs:
         include:
           - os: ubuntu-24.04
             key: linux-x64
+            target: x86_64-unknown-linux-gnu
+            zig_target: x86_64-unknown-linux-gnu.2.28
             native: libqenlo_ffi.so
             wheel_tag: py3-none-manylinux_2_28_x86_64
+          - os: ubuntu-24.04-arm
+            key: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            zig_target: aarch64-unknown-linux-gnu.2.28
+            native: libqenlo_ffi.so
+            wheel_tag: py3-none-manylinux_2_28_aarch64
           - os: windows-2025
             key: windows-x64
+            target: x86_64-pc-windows-msvc
             native: qenlo_ffi.dll
             wheel_tag: py3-none-win_amd64
+          - os: windows-11-arm
+            key: windows-arm64
+            target: aarch64-pc-windows-msvc
+            native: qenlo_ffi.dll
+            wheel_tag: py3-none-win_arm64
           - os: macos-15
             key: darwin-arm64
+            target: aarch64-apple-darwin
             native: libqenlo_ffi.dylib
             wheel_tag: py3-none-macosx_14_0_arm64
+          - os: macos-15-intel
+            key: darwin-x64
+            target: x86_64-apple-darwin
+            native: libqenlo_ffi.dylib
+            wheel_tag: py3-none-macosx_11_0_x86_64
     runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.98.0 --profile minimal --no-self-update
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.98.0", targets: "${{ matrix.target }}" }
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
@@ -44,18 +70,40 @@ jobs:
           cmp crates/qenlo-ffi/qenlo.h sdk/go/native/qenlo.h
           cargo test --locked -p qenlo-ffi
           cargo test --locked -p qenlo-ffi --features gpu-wgpu
-          cargo build --locked --release -p qenlo-ffi --features gpu-wgpu
-      - name: Build platform wheel
+      - name: Build release library
         shell: bash
         run: |
+          set -euo pipefail
+          if [[ -n "${{ matrix.zig_target }}" ]]; then
+            python -m pip install --disable-pip-version-check cargo-zigbuild
+            cargo zigbuild --locked --release -p qenlo-ffi --features gpu-wgpu --target "${{ matrix.zig_target }}"
+            # Fail the release if any symbol needs a glibc newer than the wheel tag claims.
+            newest=$(objdump -T "target/${{ matrix.target }}/release/${{ matrix.native }}" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "newest glibc symbol: $newest"
+            [[ "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" == "GLIBC_2.28" ]]
+          else
+            cargo build --locked --release -p qenlo-ffi --features gpu-wgpu --target "${{ matrix.target }}"
+          fi
+          mkdir -p native
+          cp "target/${{ matrix.target }}/release/${{ matrix.native }}" native/
+          cp crates/qenlo-ffi/qenlo.h native/
+      - name: Build platform wheel and smoke-test the installed package
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p sdk/python/native
-          cp "target/release/${{ matrix.native }}" sdk/python/native/
+          cp "native/${{ matrix.native }}" sdk/python/native/
           cp LICENSE sdk/python/
           python -m pip install --disable-pip-version-check build
           QENLO_WHEEL_TAG=${{ matrix.wheel_tag }} python -m build sdk/python --wheel
-          mkdir -p native
-          cp "target/release/${{ matrix.native }}" native/
-          cp crates/qenlo-ffi/qenlo.h native/
+          python -m venv smoke
+          if [[ -f smoke/bin/python ]]; then py=smoke/bin/python; else py=smoke/Scripts/python.exe; fi
+          "$py" -m pip install --disable-pip-version-check sdk/python/dist/*.whl
+          (cd smoke && "../$py" -c "from qenlo import Collection, Record, Filter
+          with Collection.memory(dimension=3) as db:
+              db.add(Record(id=1, user_id=7, timestamp=10, vector=(1.0, 0.0, 0.0)))
+              assert db.search(query=(1.0, 0.0, 0.0), filter=Filter(user_id=7), k=1).results[0].id == 1
+          print('installed wheel works')")
       - uses: actions/upload-artifact@v4
         with:
           name: qenlo-native-${{ matrix.key }}
@@ -102,21 +150,23 @@ jobs:
       - name: Assemble package-native layouts
         shell: bash
         run: |
-          # Node's loader looks in native/${process.platform}-${process.arch}; Windows is win32.
-          mkdir -p sdk/typescript/native/{linux-x64,win32-x64,darwin-arm64}
-          cp artifacts/native/qenlo-native-linux-x64/libqenlo_ffi.so sdk/typescript/native/linux-x64/
-          cp artifacts/native/qenlo-native-windows-x64/qenlo_ffi.dll sdk/typescript/native/win32-x64/
-          cp artifacts/native/qenlo-native-darwin-arm64/libqenlo_ffi.dylib sdk/typescript/native/darwin-arm64/
-
-          mkdir -p sdk/go/native/{linux-amd64,windows-amd64,darwin-arm64}
-          cp artifacts/native/qenlo-native-linux-x64/libqenlo_ffi.so sdk/go/native/linux-amd64/
-          cp artifacts/native/qenlo-native-windows-x64/qenlo_ffi.dll sdk/go/native/windows-amd64/
-          cp artifacts/native/qenlo-native-darwin-arm64/libqenlo_ffi.dylib sdk/go/native/darwin-arm64/
-
-          mkdir -p sdk/kotlin/src/main/resources/qenlo/{linux-x64,windows-x64,darwin-arm64}
-          cp artifacts/native/qenlo-native-linux-x64/libqenlo_ffi.so sdk/kotlin/src/main/resources/qenlo/linux-x64/
-          cp artifacts/native/qenlo-native-windows-x64/qenlo_ffi.dll sdk/kotlin/src/main/resources/qenlo/windows-x64/
-          cp artifacts/native/qenlo-native-darwin-arm64/libqenlo_ffi.dylib sdk/kotlin/src/main/resources/qenlo/darwin-arm64/
+          set -euo pipefail
+          # key | Node dir (process.platform-process.arch) | Go dir (GOOS-GOARCH) | Kotlin resource dir | library
+          while read -r key node go kotlin lib; do
+            src="artifacts/native/qenlo-native-$key/$lib"
+            test -f "$src" || { echo "missing native library for $key"; exit 1; }
+            mkdir -p "sdk/typescript/native/$node" "sdk/go/native/$go" "sdk/kotlin/src/main/resources/qenlo/$kotlin"
+            cp "$src" "sdk/typescript/native/$node/"
+            cp "$src" "sdk/go/native/$go/"
+            cp "$src" "sdk/kotlin/src/main/resources/qenlo/$kotlin/"
+          done <<'TABLE'
+          linux-x64     linux-x64     linux-amd64    linux-x64     libqenlo_ffi.so
+          linux-arm64   linux-arm64   linux-arm64    linux-arm64   libqenlo_ffi.so
+          windows-x64   win32-x64     windows-amd64  windows-x64   qenlo_ffi.dll
+          windows-arm64 win32-arm64   windows-arm64  windows-arm64 qenlo_ffi.dll
+          darwin-arm64  darwin-arm64  darwin-arm64   darwin-arm64  libqenlo_ffi.dylib
+          darwin-x64    darwin-x64    darwin-amd64   darwin-x64    libqenlo_ffi.dylib
+          TABLE
           cp LICENSE sdk/typescript/
       - name: Verify and pack TypeScript
         working-directory: sdk/typescript
@@ -127,7 +177,7 @@ jobs:
           pnpm run build
           mkdir -p ../../dist/sdk
           pnpm pack --pack-destination ../../dist/sdk
-          for lib in linux-x64/libqenlo_ffi.so win32-x64/qenlo_ffi.dll darwin-arm64/libqenlo_ffi.dylib; do
+          for lib in linux-x64/libqenlo_ffi.so linux-arm64/libqenlo_ffi.so win32-x64/qenlo_ffi.dll win32-arm64/qenlo_ffi.dll darwin-arm64/libqenlo_ffi.dylib darwin-x64/libqenlo_ffi.dylib; do
             tar -tzf ../../dist/sdk/*.tgz | grep -qx "package/native/$lib" || { echo "npm package lacks native/$lib"; exit 1; }
           done
       - name: Verify and pack Go
@@ -210,6 +260,17 @@ jobs:
         with:
           name: qenlo-apple-xcframework
           path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qenlo-native-*
+          path: native-libraries
+      - name: Zip one native library per platform (Maven publishing reads these)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in native-libraries/qenlo-native-*; do
+            (cd "$dir" && zip -q "../../release-assets/$(basename "$dir").zip" *)
+          done
       - name: Publish immutable GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
