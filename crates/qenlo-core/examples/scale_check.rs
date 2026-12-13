@@ -260,7 +260,9 @@ fn main() {
                     .map(|(&a, &b)| f64::from(a) * f64::from(b))
                     .sum();
                 let own = 1.0 - dot / (qn * norms[row]);
-                (f64::from(hit.distance) - true_distance).abs() < 1e-5 && own <= kth + 1e-6
+                (f64::from(hit.distance) - true_distance).abs() < 1e-5
+                    && (f64::from(hit.distance) - own).abs() < 1e-5
+                    && own <= kth + 1e-6
             })
         };
 

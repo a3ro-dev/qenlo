@@ -187,6 +187,8 @@ class Collection:
         if not handle:
             raise QenloError(last_error())
         self._handle: Handle | None = handle
+        # Set while close() waits for loans; kept so an interrupted close() can be retried.
+        self._closing: Handle | None = None
         self._state = threading.Condition()
         self._calls = 0
         self.dimension = dimension
@@ -535,11 +537,15 @@ class Collection:
     def close(self) -> None:
         """Close and release the native collection. Idempotent."""
         with self._state:
-            if self._handle is None:
-                return
-            handle, self._handle = self._handle, None
+            if self._handle is not None:
+                # New calls are rejected from here on; the handle stays in _closing so that a
+                # KeyboardInterrupt during the wait leaves close() retryable and __del__ able to free it.
+                self._closing, self._handle = self._handle, None
             while self._calls:
                 self._state.wait()
+            handle, self._closing = self._closing, None
+        if handle is None:
+            return
         # Read the close error before freeing: free closes again and resets the native error.
         try:
             self._check(LIB.qenlo_close(handle))
@@ -553,10 +559,10 @@ class Collection:
         self.close()
 
     def __del__(self) -> None:
-        handle = getattr(self, "_handle", None)
+        handle = getattr(self, "_handle", None) or getattr(self, "_closing", None)
         if handle is None:
             return
-        self._handle = None
+        self._handle = self._closing = None
         # Interpreter shutdown may already have cleared these module globals to None.
         if warnings is None or LIB is None or last_error is None:
             return
