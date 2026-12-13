@@ -128,16 +128,22 @@ private object NativeApi {
             }
             else -> bundledLibrary()?.toString() ?: "qenlo_ffi"
         }
-        Native.load(library, QenloNative::class.java)
+        // Paths cross the ABI as UTF-8; without this JNA uses the platform charset on Windows.
+        Native.load(library, QenloNative::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
     }
 
     private fun bundledLibrary(): Path? {
         val os = System.getProperty("os.name").lowercase()
         val arch = System.getProperty("os.arch").lowercase()
+        val cpu = when (arch) {
+            "amd64", "x86_64" -> "x64"
+            "aarch64", "arm64" -> "arm64"
+            else -> return null
+        }
         val platform = when {
-            os.contains("win") && arch in setOf("amd64", "x86_64") -> "windows-x64"
-            os.contains("linux") && arch in setOf("amd64", "x86_64") -> "linux-x64"
-            os.contains("mac") && arch in setOf("aarch64", "arm64") -> "darwin-arm64"
+            os.contains("win") -> "windows-$cpu"
+            os.contains("linux") -> "linux-$cpu"
+            os.contains("mac") -> "darwin-$cpu"
             else -> return null
         }
         val file = when {

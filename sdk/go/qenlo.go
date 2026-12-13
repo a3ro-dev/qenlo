@@ -4,10 +4,11 @@ package qenlo
 /*
 #cgo CFLAGS: -I${SRCDIR}/native
 #cgo windows,amd64 LDFLAGS: -L${SRCDIR}/native/windows-amd64 -lqenlo_ffi
+#cgo windows,arm64 LDFLAGS: -L${SRCDIR}/native/windows-arm64 -lqenlo_ffi
 #cgo linux,amd64 LDFLAGS: -L${SRCDIR}/native/linux-amd64 -lqenlo_ffi -Wl,-rpath,${SRCDIR}/native/linux-amd64
 #cgo linux,arm64 LDFLAGS: -L${SRCDIR}/native/linux-arm64 -lqenlo_ffi -Wl,-rpath,${SRCDIR}/native/linux-arm64
-#cgo darwin,amd64 LDFLAGS: -L${SRCDIR}/native/darwin-amd64 -lqenlo_ffi
-#cgo darwin,arm64 LDFLAGS: -L${SRCDIR}/native/darwin-arm64 -lqenlo_ffi
+#cgo darwin,amd64 LDFLAGS: -L${SRCDIR}/native/darwin-amd64 -lqenlo_ffi -Wl,-rpath,${SRCDIR}/native/darwin-amd64
+#cgo darwin,arm64 LDFLAGS: -L${SRCDIR}/native/darwin-arm64 -lqenlo_ffi -Wl,-rpath,${SRCDIR}/native/darwin-arm64
 #include "qenlo.h"
 #include <stdlib.h>
 */

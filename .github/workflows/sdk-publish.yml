@@ -91,9 +91,9 @@ jobs:
           version="${RELEASE_TAG#sdk-v}"
           channel="${version#*-}"; channel="${channel%%.*}"   # alpha, beta, rc; the version itself if final
           [ "$channel" = "$version" ] && channel=latest
+          # A final version is published as `latest`; a prerelease only moves its own channel, so
+          # an rc published after 1.0 never becomes what `npm install` picks by default.
           npm publish ./dist/*.tgz --access public --tag "$channel" --provenance
-          # pre-1.0, `latest` follows the newest release instead of lagging behind a prerelease tag.
-          npm dist-tag add "@a3ro.dev/qenlo@$version" latest
 
   maven-central:
     needs: verify
@@ -111,12 +111,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
         run: |
+          set -euo pipefail
+          # Every platform must be present; a JAR without its native libraries fails at first use.
           mkdir -p native
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'libqenlo_ffi.so' --pattern 'qenlo_ffi.dll' --pattern 'libqenlo_ffi.dylib' --dir native || true
-          mkdir -p sdk/kotlin/src/main/resources/qenlo/{linux-x64,windows-x64,darwin-arm64}
-          cp native/libqenlo_ffi.so sdk/kotlin/src/main/resources/qenlo/linux-x64/ 2>/dev/null || true
-          cp native/qenlo_ffi.dll sdk/kotlin/src/main/resources/qenlo/windows-x64/ 2>/dev/null || true
-          cp native/libqenlo_ffi.dylib sdk/kotlin/src/main/resources/qenlo/darwin-arm64/ 2>/dev/null || true
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'qenlo-native-*.zip' --dir native
+          while read -r key lib; do
+            unzip -q "native/qenlo-native-$key.zip" -d "native/$key"
+            mkdir -p "sdk/kotlin/src/main/resources/qenlo/$key"
+            cp "native/$key/$lib" "sdk/kotlin/src/main/resources/qenlo/$key/"
+          done <<'TABLE'
+          linux-x64 libqenlo_ffi.so
+          linux-arm64 libqenlo_ffi.so
+          windows-x64 qenlo_ffi.dll
+          windows-arm64 qenlo_ffi.dll
+          darwin-arm64 libqenlo_ffi.dylib
+          darwin-x64 libqenlo_ffi.dylib
+          TABLE
       - name: Publish signed bundle to Maven Central
         working-directory: sdk/kotlin
         env:
@@ -126,7 +136,7 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
         run: |
           if [ -z "$ORG_GRADLE_PROJECT_mavenCentralUsername" ]; then
-            echo "Skipping Maven Central: credentials not configured"
+            echo "::warning::Maven Central not published: credentials are not configured"
             exit 0
           fi
           gradle --no-daemon publishAllPublicationsToMavenCentralRepository
