@@ -66,8 +66,6 @@ every mode is checked against an FP64 reference, including a near-tie test.
   D=384, k=10, scattered rows, background load, so treat <20% as noise):
   E=4,097 0.74 -> 0.26 ms, E=6,000 1.15 -> 0.34 ms, E=30,000 6.6 -> 3.3 ms,
   E=100,000 15.2 -> 6.6 ms. the 4,096-row cliff is gone.
-- the automatic router still sends E >= 4,096 to the GPU. with the faster CPU
-  that threshold is probably low; it moves once it is re-measured.
 - exact WGPU mask and row filters select top-k with a tiled kernel: each
   workgroup sorts 512 scores and keeps its k best, then one workgroup per query
   merges the lists. the old kernel made k passes over every score in one
