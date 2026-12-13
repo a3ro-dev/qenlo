@@ -932,7 +932,9 @@ impl CoreStore {
                     .map(|&(_, slot)| slot);
                 // Index traversal plus sort costs far more per row than a sequential slot-order
                 // scan, so a broad range abandons the index after a bounded probe.
-                // ponytail: fixed 1/16 probe, measured locally only; tune per host if it matters.
+                // The probe is a fixed 1/RANGE_SCAN_PROBE_DIVISOR (1/32) of the rows. It was
+                // measured on one host only; it picks between two exact paths, so it can cost speed
+                // on other hosts but never changes results.
                 let probe_limit = self.rows.len() / RANGE_SCAN_PROBE_DIVISOR;
                 let mut slots = Vec::new();
                 for slot in range {
@@ -1073,7 +1075,7 @@ impl CoreStore {
         if !queries.len().is_multiple_of(self.dimension) {
             return Err(Error::DimensionMismatch {
                 expected: self.dimension,
-                actual: queries.len() % self.dimension,
+                actual: queries.len(),
             });
         }
         let normalized = queries
@@ -1600,14 +1602,16 @@ pub enum ExactScan {
     /// Certified int8 first pass (a quarter of the FP32 bytes) with FP64 rescoring, one thread.
     /// Uses the best int8 kernel for the CPU (AVX-512 VNNI, AVX2, NEON or portable).
     Int8,
-    /// Certified FP32, or int8 once E reaches `INT8_MIN_ROWS`, split across the scan pool once
-    /// E*D exceeds the measured threshold.
+    /// Certified FP32, or int8 once E reaches `INT8_MIN_ROWS` (`INT8_MIN_ROWS_VNNI` with AVX-512
+    /// VNNI), split across the scan pool once E*D exceeds the measured threshold. Int8 is used
+    /// only up to `INT8_MAX_DIMENSION`; above it the FP32 (or, for D >= 2^21, FP64) path runs.
     #[default]
     Auto,
 }
 
 // Auto switches the certified first pass from FP32 to int8 at this many eligible rows.
-// shortcut: midpoint of the probe's loss at E=1k and win at E=10k, re-measure per host if it matters.
+// Chosen between the probe's loss at E=1k and its win at E=10k on one host. Both sides of the
+// switch are exact, so a different host can only see a speed difference, never other results.
 const INT8_MIN_ROWS: usize = 4_096;
 // With AVX-512 VNNI the int8 pass already beat certified FP32 at 2,897 rows and lost at 290
 // (4-vCPU Xeon, D=256), so the switch moves down.
@@ -1622,7 +1626,9 @@ fn int8_min_rows() -> usize {
 }
 // Added vectors in one batch before normalization and quantization are split over the pool.
 const PARALLEL_PREPARE_MIN_ADDS: usize = 4_096;
-// 127 * 127 * D must fit the i32 accumulator with room to spare.
+// The largest per-row sum an i32 accumulator must hold is the VNNI kernel's biased dot,
+// 255 * 127 * D: 2.12e9 at D = 65,536 against i32::MAX = 2.147e9, about 1.2% headroom.
+// Above this dimension search uses the certified FP32 or FP64 paths instead of int8.
 const INT8_MAX_DIMENSION: usize = 65_536;
 // The v2 paper's route switched to FP64 accumulation above this many eligible rows.
 const LEGACY_CERTIFIED_FP32_MAX_ROWS: usize = 4_096;
@@ -1643,9 +1649,22 @@ pub fn cpu_distance_path() -> CpuDistancePath {
     cpu_distance_path_for_eligible_count(0)
 }
 
-/// Report the exact distance implementation `search` selects for this many eligible rows.
+/// Report the exact distance implementation `search` selects for this many eligible rows,
+/// assuming a dimension the int8 and FP32 screens accept. Use [`cpu_distance_path_for`] when
+/// the dimension is known.
 pub fn cpu_distance_path_for_eligible_count(eligible_rows: usize) -> CpuDistancePath {
-    if eligible_rows >= int8_min_rows()
+    cpu_distance_path_for(eligible_rows, 0)
+}
+
+/// Report the exact distance implementation `search` selects for this many eligible rows of
+/// this dimension. It mirrors the gates in the scan: int8 only up to `INT8_MAX_DIMENSION`,
+/// FP32 only while its error bound exists, otherwise the FP64 reference kernels.
+pub fn cpu_distance_path_for(eligible_rows: usize, dimension: usize) -> CpuDistancePath {
+    if fp32_dot_error_bound(dimension).is_none() {
+        return reference_cpu_distance_path();
+    }
+    if dimension <= INT8_MAX_DIMENSION
+        && eligible_rows >= int8_min_rows()
         && let Some((isa, _)) = int8_dot_implementation()
     {
         return match isa {
@@ -1750,9 +1769,11 @@ impl Int8Query {
 
 /// Lanes of an interleaved block whose upper bound may reach `threshold`, as a bit mask.
 ///
-/// A branch-free f32 screen over all lanes. Its threshold sits 1e-5 below the f64 one, far more
-/// than f32 rounding of these O(1) terms (each dot is exact in f32, being below 2^24), so it never
-/// drops a row the f64 test in `Int8Query::upper` would keep; the few rows it passes get that test.
+/// A branch-free f32 screen over all lanes. Its threshold sits 1e-5 below the f64 one. Converting
+/// a dot to f32 is not exact once D > 1040 (dots reach 127 * 127 * D), but every term of the bound
+/// is O(1) after scaling, so the handful of f32 roundings adds at most about 1e-6, well inside the
+/// 1e-5 margin. The screen therefore never drops a row the f64 test in `Int8Query::upper` would
+/// keep; the few rows it passes get that test.
 #[inline(always)]
 fn screen_block(
     query: &Int8Query,
@@ -2202,7 +2223,8 @@ mod pool {
                             loop {
                                 let job = jobs.lock().unwrap_or_else(|e| e.into_inner()).recv();
                                 let Ok(job) = job else { return };
-                                // A panicking part is reported by the caller; the worker survives.
+                                // Jobs catch their own panics and send them to the caller; this
+                                // second catch only keeps the worker alive.
                                 let _ = catch_unwind(AssertUnwindSafe(job));
                             }
                         })
@@ -2225,11 +2247,12 @@ mod pool {
         if parts <= 1 {
             return (0..parts).map(task).collect();
         }
-        let (sender, results) = mpsc::channel::<(usize, T)>();
+        let (sender, results) = mpsc::channel::<(usize, std::thread::Result<T>)>();
         for part in 1..parts {
             let sender = sender.clone();
             let job: Box<dyn FnOnce() + Send + '_> = Box::new(move || {
-                let _ = sender.send((part, task(part)));
+                // Send the panic payload too, so the caller re-raises the worker's own message.
+                let _ = sender.send((part, catch_unwind(AssertUnwindSafe(|| task(part)))));
             });
             // SAFETY: only the lifetime is erased. This function does not return or unwind until
             // `results` disconnects, which happens only once every job has dropped its sender by
@@ -2240,14 +2263,21 @@ mod pool {
         }
         drop(sender);
         let first = catch_unwind(AssertUnwindSafe(|| task(0)));
-        let mut slots: Vec<Option<T>> = (0..parts).map(|_| None).collect();
+        let mut slots: Vec<Option<std::thread::Result<T>>> = (0..parts).map(|_| None).collect();
         for (part, result) in results {
             slots[part] = Some(result);
         }
-        slots[0] = Some(first.unwrap_or_else(|panic| resume_unwind(panic)));
+        slots[0] = Some(first);
         slots
             .into_iter()
-            .map(|slot| slot.expect("a qenlo scan worker panicked"))
+            .map(|slot| {
+                match slot
+                    .expect("a qenlo scan part was dropped before it ran (the pool queue closed)")
+                {
+                    Ok(value) => value,
+                    Err(panic) => resume_unwind(panic),
+                }
+            })
             .collect()
     }
 }
@@ -2365,9 +2395,10 @@ mod tests {
                 } else {
                     brute(range)
                 };
-                // Probe limit is rows / 16 = 62 for this store.
-                index_path |= !expected.is_empty() && expected.len() <= 62;
-                scan_path |= expected.len() > 62;
+                // Probe limit is rows / RANGE_SCAN_PROBE_DIVISOR for this store.
+                let probe_limit = store.rows.len() / RANGE_SCAN_PROBE_DIVISOR;
+                index_path |= !expected.is_empty() && expected.len() <= probe_limit;
+                scan_path |= expected.len() > probe_limit;
                 assert_eq!(
                     store.filter(&Predicate::new(None, range)),
                     expected,
@@ -2729,6 +2760,52 @@ mod tests {
         } else {
             assert_eq!(large, cpu_distance_path());
         }
+    }
+
+    #[test]
+    fn scan_pool_reraises_the_worker_panic_message() {
+        if pool::threads() < 2 {
+            return; // No pool worker on a one-thread host; part 1 would never run.
+        }
+        let caught = std::panic::catch_unwind(|| {
+            pool::run(2, &|part| {
+                assert!(part != 1, "part one failed on purpose");
+                part
+            })
+        })
+        .expect_err("a panicking part must fail the whole run");
+        let message = caught
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| caught.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+            .unwrap_or_default();
+        assert!(message.contains("part one failed on purpose"), "{message}");
+        // The pool still works after a panic.
+        assert_eq!(pool::run(2, &|part| part * 10), vec![0, 10]);
+    }
+
+    #[test]
+    fn cpu_distance_route_reports_the_dimension_gates() {
+        let rows = int8_min_rows().max(1) * 4;
+        // Above INT8_MAX_DIMENSION the scan skips int8 and screens with FP32.
+        assert_eq!(
+            cpu_distance_path_for(rows, INT8_MAX_DIMENSION + 1),
+            cpu_distance_path_for(0, INT8_MAX_DIMENSION + 1)
+        );
+        assert!(!matches!(
+            cpu_distance_path_for(rows, INT8_MAX_DIMENSION + 1),
+            CpuDistancePath::Int8Avx2Certified
+                | CpuDistancePath::Int8Avx512VnniCertified
+                | CpuDistancePath::Int8NeonCertified
+                | CpuDistancePath::Int8PortableCertified
+        ));
+        // Where the FP32 error bound no longer exists, only the FP64 reference kernels run.
+        let huge = 1 << 22;
+        assert!(fp32_dot_error_bound(huge).is_none());
+        assert_eq!(
+            cpu_distance_path_for(rows, huge),
+            reference_cpu_distance_path()
+        );
     }
 
     #[test]

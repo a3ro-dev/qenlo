@@ -59,7 +59,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 path.display(),
                 cli.dimension
             );
-            let _ = session.create_collection(path, cli.dimension).await;
+            if let Err(e) = session.create_collection(path, cli.dimension).await {
+                eprintln!("Warning: Could not create {}: {}", path.display(), e);
+            }
         } else {
             match session.open_collection(path, Some(cli.dimension)).await {
                 Ok(stats) => {

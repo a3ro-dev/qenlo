@@ -201,6 +201,7 @@ pub(crate) fn open_with_limit(
         write_manifest(path, store.dimension(), generation, generation)
             .map_err(StorageError::CommitUncertain)?;
         prune_snapshots(path, generation);
+        remove_staged_files(path);
         return Ok(OpenedStore {
             store,
             recovered_interrupted_write: true,
@@ -253,6 +254,7 @@ pub(crate) fn open_with_limit(
         write_manifest(path, store.dimension(), generation, store.generation())
             .map_err(StorageError::CommitUncertain)?;
     }
+    remove_staged_files(path);
     Ok(OpenedStore {
         store,
         recovered_interrupted_write: interrupted,
@@ -277,12 +279,48 @@ pub(crate) fn append_wal(
     if final_path.exists() {
         return Err(StorageError::AlreadyExists(final_path));
     }
+    // Read HEAD before staging: once the WAL is renamed into place, every later failure is
+    // CommitUncertain, so nothing that can fail on its own may run after the rename.
+    let base_generation = read_head(path)?.ok_or_else(|| {
+        StorageError::Corrupt("cannot publish WAL without a canonical HEAD".into())
+    })?;
     let pending = wal_path(path, end_generation, ".pending");
+    let staged = stage_wal(
+        &pending,
+        dimension,
+        start_generation,
+        end_generation,
+        count,
+        mutations,
+        max_load_bytes,
+    );
+    if let Err(error) = staged {
+        // Nothing was published; drop the partial file so it does not linger until reopen.
+        let _ = fs::remove_file(&pending);
+        return Err(error);
+    }
+    fs::rename(&pending, &final_path)?;
+    sync_directory(path).map_err(StorageError::CommitUncertain)?;
+    write_manifest(path, dimension as usize, base_generation, end_generation)
+        .map_err(StorageError::CommitUncertain)?;
+    Ok(end_generation)
+}
+
+/// Write and fsync one WAL file at `pending`. Publishing it (the rename) is the caller's job.
+fn stage_wal(
+    pending: &Path,
+    dimension: u32,
+    start_generation: u64,
+    end_generation: u64,
+    count: u64,
+    mutations: &[CoreMutation<'_>],
+    max_load_bytes: u64,
+) -> Result<(), StorageError> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
-        .open(&pending)?;
+        .open(pending)?;
     let mut writer = CheckedWriter::new(BufWriter::new(file));
     writer.write_all(WAL_MAGIC)?;
     writer.write_all(&WAL_VERSION.to_le_bytes())?;
@@ -325,15 +363,7 @@ pub(crate) fn append_wal(
     writer.write_all(&checksum.to_le_bytes())?;
     writer.flush()?;
     writer.get_ref().sync_all()?;
-    drop(writer);
-    fs::rename(&pending, &final_path)?;
-    sync_directory(path).map_err(StorageError::CommitUncertain)?;
-    let base_generation = read_head(path)?.ok_or_else(|| {
-        StorageError::Corrupt("cannot publish WAL without a canonical HEAD".into())
-    })?;
-    write_manifest(path, dimension as usize, base_generation, end_generation)
-        .map_err(StorageError::CommitUncertain)?;
-    Ok(end_generation)
+    Ok(())
 }
 
 fn replay_wal(
@@ -883,6 +913,23 @@ fn wal_generation_from_name(name: &OsStr, extension: &str) -> Option<u64> {
     (digits.len() == 20).then(|| digits.parse().ok()).flatten()
 }
 
+/// Delete staged snapshot and WAL files left by an interrupted write. Open never promotes them,
+/// so once open has succeeded under the directory lock they are garbage. Best effort: a file
+/// that cannot be removed is retried on the next open.
+fn remove_staged_files(path: &Path) {
+    let Ok(entries) = fs::read_dir(path) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        if generation_from_name(&name, ".pending").is_some()
+            || wal_generation_from_name(&name, ".pending").is_some()
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn prune_snapshots(path: &Path, current_generation: u64) {
     let previous = match fs::read_dir(path) {
         Ok(entries) => entries
@@ -1164,6 +1211,8 @@ mod tests {
         let opened = open(&path).unwrap();
         assert_eq!(opened.store.generation(), previous);
         assert!(opened.recovered_interrupted_write);
+        // The staged snapshot is never promoted, so open removes it.
+        assert!(!snapshot_path(&path, store.generation(), ".pending").exists());
         drop(opened);
         fs::remove_dir_all(path).unwrap();
     }

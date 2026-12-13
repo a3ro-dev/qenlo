@@ -160,3 +160,65 @@ def test_closed_collection_does_not_warn_on_gc() -> None:
         gc.collect()
 
     assert not any(issubclass(w.category, ResourceWarning) for w in caught)
+
+
+def test_interrupted_close_can_be_retried_and_releases_the_store(tmp_path) -> None:
+    path = tmp_path / "vectors.qenlo"
+    db = Collection.create(path, 3)
+    db.add_batch(fixture())
+    loan = db._open_handle()
+    loan.__enter__()  # a call in flight, so close() has to wait
+
+    def interrupt(*_: object, **__: object) -> bool:
+        raise KeyboardInterrupt
+
+    wait = db._state.wait
+    db._state.wait = interrupt  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        db.close()
+    db._state.wait = wait  # type: ignore[method-assign]
+    with pytest.raises(QenloError, match="closed"):
+        db.stats()
+
+    loan.__exit__(None, None, None)
+    db.close()
+    with Collection.open(path, 3) as reopened:
+        assert reopened.stats().live_rows == 4
+
+
+def test_close_waits_for_calls_in_flight_and_rejects_later_ones() -> None:
+    import threading
+
+    collection = Collection.memory(2)
+    collection.add_batch(Record(i, 0, 0, (1.0, float(i))) for i in range(2000))
+    errors: list[BaseException] = []
+    started = threading.Event()
+
+    def search_until_closed() -> None:
+        started.set()
+        try:
+            while True:
+                collection.search((1.0, 0.0), k=5)
+        except QenloError as error:
+            if "closed" not in str(error):
+                errors.append(error)
+        except BaseException as error:  # a crash or a wrong error type is a failure
+            errors.append(error)
+
+    workers = [threading.Thread(target=search_until_closed) for _ in range(4)]
+    for worker in workers:
+        worker.start()
+    started.wait()
+    collection.close()
+    for worker in workers:
+        worker.join()
+    assert errors == []
+    with pytest.raises(QenloError, match="closed"):
+        collection.stats()
+
+
+def test_native_string_failures_raise_qenlo_error() -> None:
+    from qenlo._native import take_string
+
+    with pytest.raises(QenloError):
+        take_string(None)

@@ -314,9 +314,12 @@ export class Collection implements Disposable {
       const handle = this.#handle;
       this.#handle = null;
       collectionFinalizer.unregister(this);
-      const status = nativeClose(handle);
-      nativeCollectionFree(handle);
-      this.#check(status);
+      // Read the close error before freeing: free closes again and resets the native error.
+      try {
+        this.#check(nativeClose(handle));
+      } finally {
+        nativeCollectionFree(handle);
+      }
     }
   }
 

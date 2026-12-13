@@ -3,7 +3,11 @@
 //! Prints one JSON line per (scenario, mode). Modes:
 //!   1t   one query at a time, scan on one thread (ExactScan::Int8)
 //!   auto one query at a time, Qenlo's default route (may split one scan over all cores)
-//!   tput 4 client threads issuing queries concurrently, each scan single-threaded (QPS)
+//!   tput one client thread per hardware thread issuing queries concurrently, each scan
+//!        single-threaded (QPS)
+//!   batch every query in one search_batch call (all cores)
+//! Each mode first runs 20 untimed warm-up queries. The Python harness that drives the other
+//! systems sets its own warm-up, so compare modes across systems with that in mind.
 use qenlo_core::{CoreStore, ExactScan, Mutation, Predicate, TimestampRange};
 use std::time::Instant;
 
@@ -76,10 +80,8 @@ fn main() {
             (u >= 0).then_some(u as u64),
             TimestampRange::new(Some(lo), Some(hi)),
         );
-        let gt: Vec<i32> = rd(&wl.join(format!("gt_{name}.i32")), i32::from_le_bytes);
         let gd: Vec<f64> = rd(&wl.join(format!("gd_{name}.f64")), f64::from_le_bytes);
         let score = |qi: usize, hits: &[qenlo_core::SearchHit]| -> (usize, bool) {
-            let truth = &gt[qi * 10..qi * 10 + 10];
             // Tie-aware recall (ann-benchmarks style): a returned row counts when its true FP64
             // distance, recomputed here from the raw vectors, is within 1e-6 of the k-th true
             // distance. Datasets with duplicate vectors otherwise penalise valid tie orders.
@@ -124,7 +126,6 @@ fn main() {
                     1.0 - dot / (qn * rn) <= gd[qi * 10 + kk - 1] + 1e-6
                 })
                 .count();
-            let _ = truth;
             // exact = same distances as the fp64 truth, position by position (ties may swap ids)
             let exact = hits.len() == 10.min(eligible as usize)
                 && valid.iter().all(|&ok| ok)
@@ -191,7 +192,7 @@ fn main() {
                 });
                 results = res.into_iter().flatten().collect();
             } else {
-                for (qi, q) in query.chunks_exact(dim).enumerate() {
+                for (qi, q) in query.chunks_exact(dim).take(nq).enumerate() {
                     let s = Instant::now();
                     let r = store.search_with_scan(q, &pred, 10, scan).unwrap();
                     lat.push(s.elapsed().as_secs_f64() * 1e3);
@@ -219,7 +220,12 @@ fn main() {
                 nq as f64 / total,
                 p(0.5),
                 p(0.99),
-                hits as f64 / (nq * 10.min(eligible as usize)) as f64,
+                // With nothing eligible there is nothing to find: report full recall, not NaN.
+                if eligible > 0 {
+                    hits as f64 / (nq * 10.min(eligible as usize)) as f64
+                } else {
+                    1.0
+                },
                 exact as f64 / nq as f64
             );
         }

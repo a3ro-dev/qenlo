@@ -171,6 +171,9 @@ func New(dimension int) (*Collection, error) {
 
 // NewWithOptions creates an in-memory collection with explicit execution controls.
 func NewWithOptions(dimension int, options Options) (*Collection, error) {
+	// The native error message is thread-local: keep the call and the error read on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if err := validateDimension(dimension); err != nil {
 		return nil, err
 	}
@@ -188,6 +191,9 @@ func Create(path string, dimension int) (*Collection, error) {
 
 // CreateWithOptions creates durable state with explicit execution controls.
 func CreateWithOptions(path string, dimension int, options Options) (*Collection, error) {
+	// The native error message is thread-local: keep the call and the error read on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if err := validateDimension(dimension); err != nil {
 		return nil, err
 	}
@@ -207,6 +213,9 @@ func Open(path string, dimension int) (*Collection, error) {
 
 // OpenWithOptions recovers durable state with explicit execution controls.
 func OpenWithOptions(path string, dimension int, options Options) (*Collection, error) {
+	// The native error message is thread-local: keep the call and the error read on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if err := validateDimension(dimension); err != nil {
 		return nil, err
 	}
@@ -226,6 +235,9 @@ func ImportQN(path string, dimension int) (*Collection, error) {
 
 // ImportQNWithOptions imports a snapshot with explicit execution controls.
 func ImportQNWithOptions(path string, dimension int, options Options) (*Collection, error) {
+	// The native error message is thread-local: keep the call and the error read on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if err := validateDimension(dimension); err != nil {
 		return nil, err
 	}
@@ -268,6 +280,9 @@ func (db *Collection) withHandle(operation func(*C.QenloCollection) error) error
 	if db.handle == nil {
 		return &Error{Message: "collection is closed"}
 	}
+	// The native error message is thread-local: keep the call and the error read on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	return operation(db.handle)
 }
 
@@ -506,7 +521,10 @@ func (db *Collection) Close() error {
 	handle := db.handle
 	db.handle = nil
 	runtime.SetFinalizer(db, nil)
-	status := C.qenlo_close(handle)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	// Read the close error before freeing: free closes again and resets the native error.
+	err := check(C.qenlo_close(handle))
 	C.qenlo_collection_free(handle)
-	return check(status)
+	return err
 }

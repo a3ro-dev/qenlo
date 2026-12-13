@@ -67,10 +67,15 @@ mod android {
         _class: JClass,
         profile: JString,
     ) -> jstring {
-        let output = env
-            .get_string(&profile)
-            .map(|value| super::run(&value.to_string_lossy()))
-            .unwrap_or_else(|error| super::error_json(&error.to_string()));
+        let output = match env.get_string(&profile) {
+            // A panic must not cross the JNI boundary (it would abort the app): report it as JSON.
+            Ok(value) => {
+                let profile = value.to_string_lossy().into_owned();
+                std::panic::catch_unwind(|| super::run(&profile))
+                    .unwrap_or_else(|_| super::error_json("native runner panicked"))
+            }
+            Err(error) => super::error_json(&error.to_string()),
+        };
         env.new_string(output)
             .map(|value| value.into_raw())
             .unwrap_or(std::ptr::null_mut())
