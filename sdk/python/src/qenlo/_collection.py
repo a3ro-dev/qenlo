@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import ctypes
 import json
+import threading
 import warnings
+from contextlib import contextmanager
 from dataclasses import dataclass
 from os import PathLike
-from typing import Any, Iterable, Literal, Sequence, cast
+from typing import Any, Iterable, Iterator, Literal, Sequence, cast
 
-from ._native import LIB, Handle, last_error, take_string
+from ._native import LIB, Handle, QenloError, last_error, take_string
 
 __all__ = [
     "Collection",
@@ -29,10 +31,6 @@ GpuFilterMode = Literal["cpu-mask", "cpu-rows", "gpu-predicate"]
 _BACKENDS: dict[str, int] = {"cpu": 0, "automatic": 1, "gpu-required": 2}
 _GPU_FILTERS: dict[str, int] = {"cpu-mask": 0, "cpu-rows": 1, "gpu-predicate": 2}
 _DEFAULT_GPU_BUDGET_BYTES = 512 * 1024 * 1024
-
-
-class QenloError(RuntimeError):
-    """A validation, lifecycle, storage, or native execution failure."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +187,8 @@ class Collection:
         if not handle:
             raise QenloError(last_error())
         self._handle: Handle | None = handle
+        self._state = threading.Condition()
+        self._calls = 0
         self.dimension = dimension
 
     @classmethod
@@ -301,6 +301,24 @@ class Collection:
             raise QenloError("collection is closed")
         return self._handle
 
+    @contextmanager
+    def _open_handle(self) -> Iterator[Handle]:
+        """Lend the native handle for one call; close() waits until every loan is returned.
+
+        ctypes releases the GIL during native calls, so without this a close() on one thread
+        could free the handle while another thread is still inside a call that uses it.
+        """
+        with self._state:
+            handle = self._require_open()
+            self._calls += 1
+        try:
+            yield handle
+        finally:
+            with self._state:
+                self._calls -= 1
+                if not self._calls:
+                    self._state.notify_all()
+
     def _vector(self, vector: Sequence[float]) -> ctypes.Array[ctypes.c_float]:
         if len(vector) != self.dimension:
             raise ValueError(f"expected vector dimension {self.dimension}, got {len(vector)}")
@@ -334,11 +352,10 @@ class Collection:
         _validate_u64(record.user_id, "user_id")
         _validate_i64(record.timestamp, "timestamp")
         vector = self._vector(record.vector)
-        self._check(
-            LIB.qenlo_add(
-                self._require_open(), record.id, record.user_id, record.timestamp, vector, self.dimension
+        with self._open_handle() as handle:
+            self._check(
+                LIB.qenlo_add(handle, record.id, record.user_id, record.timestamp, vector, self.dimension)
             )
-        )
 
     def add_batch(self, records: Iterable[Record]) -> None:
         """Add every record in one ordered atomic transaction."""
@@ -358,11 +375,10 @@ class Collection:
             ids[row], users[row], timestamps[row] = record.id, record.user_id, record.timestamp
             for column, value in enumerate(record.vector):
                 vectors[row * self.dimension + column] = value
-        self._check(
-            LIB.qenlo_add_batch(
-                self._require_open(), ids, users, timestamps, vectors, len(rows), self.dimension
+        with self._open_handle() as handle:
+            self._check(
+                LIB.qenlo_add_batch(handle, ids, users, timestamps, vectors, len(rows), self.dimension)
             )
-        )
 
     def add_buffer(self, vectors, ids: Sequence[int], *, user_ids: Sequence[int],
                    timestamps: Sequence[int]) -> None:
@@ -386,20 +402,22 @@ class Collection:
             _validate_u64(value, "user_id")
         for value in timestamps:
             _validate_i64(value, "timestamp")
-        handle = self._require_open()
+        self._require_open()
         if not len(ids):
             return
         array_type = ctypes.c_float * (len(ids) * self.dimension)
         data = array_type.from_buffer_copy(view) if view.readonly else array_type.from_buffer(view)
-        self._check(LIB.qenlo_add_batch(
-            handle, (ctypes.c_uint64 * len(ids))(*ids),
-            (ctypes.c_uint64 * len(ids))(*user_ids),
-            (ctypes.c_int64 * len(ids))(*timestamps), data, len(ids), self.dimension))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_add_batch(
+                handle, (ctypes.c_uint64 * len(ids))(*ids),
+                (ctypes.c_uint64 * len(ids))(*user_ids),
+                (ctypes.c_int64 * len(ids))(*timestamps), data, len(ids), self.dimension))
 
     def delete(self, id: int) -> None:
         """Delete one live record. IDs are never reusable."""
         _validate_u64(id, "id")
-        self._check(LIB.qenlo_delete(self._require_open(), id))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_delete(handle, id))
 
     def delete_batch(self, ids: Iterable[int]) -> None:
         """Delete every ID in one ordered atomic transaction."""
@@ -409,7 +427,8 @@ class Collection:
         for id in values:
             _validate_u64(id, "id")
         native = (ctypes.c_uint64 * len(values))(*values)
-        self._check(LIB.qenlo_delete_batch(self._require_open(), native, len(values)))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_delete_batch(handle, native, len(values)))
 
     def search(self, query: Sequence[float], filter: Filter = Filter(), k: int = 10) -> SearchResponse:
         """Return distance-then-ID ordered hits and an execution report."""
@@ -422,18 +441,19 @@ class Collection:
         if filter.timestamp_upper is not None:
             _validate_i64(filter.timestamp_upper, "filter.timestamp_upper")
         vector = self._vector(query)
-        results = LIB.qenlo_search_results_new(
-            self._require_open(),
-            vector,
-            self.dimension,
-            filter.user_id is not None,
-            filter.user_id or 0,
-            filter.timestamp_lower is not None,
-            filter.timestamp_lower or 0,
-            filter.timestamp_upper is not None,
-            filter.timestamp_upper or 0,
-            k,
-        )
+        with self._open_handle() as handle:
+            results = LIB.qenlo_search_results_new(
+                handle,
+                vector,
+                self.dimension,
+                filter.user_id is not None,
+                filter.user_id or 0,
+                filter.timestamp_lower is not None,
+                filter.timestamp_lower or 0,
+                filter.timestamp_upper is not None,
+                filter.timestamp_upper or 0,
+                k,
+            )
         if not results:
             raise QenloError(last_error())
         try:
@@ -454,7 +474,8 @@ class Collection:
 
     def stats(self) -> CollectionStats:
         """Return canonical, durable, and lifecycle state without row payloads."""
-        value = json.loads(take_string(LIB.qenlo_stats(self._require_open())))
+        with self._open_handle() as handle:
+            value = json.loads(take_string(LIB.qenlo_stats(handle)))
         for name in ("generation", "prepared_generation", "durable_generation"):
             if value[name] is not None:
                 value[name] = int(value[name])
@@ -462,7 +483,8 @@ class Collection:
 
     def _generation(self) -> int:
         generation = ctypes.c_uint64()
-        self._check(LIB.qenlo_collection_generation(self._require_open(), ctypes.byref(generation)))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_collection_generation(handle, ctypes.byref(generation)))
         return int(generation.value)
 
     def _snapshot_buffer(self, filter: Filter = Filter()) -> _CanonicalBuffer:
@@ -472,12 +494,13 @@ class Collection:
             _validate_i64(filter.timestamp_lower, "filter.timestamp_lower")
         if filter.timestamp_upper is not None:
             _validate_i64(filter.timestamp_upper, "filter.timestamp_upper")
-        snapshot = LIB.qenlo_snapshot_new(
-            self._require_open(),
-            filter.user_id is not None, filter.user_id or 0,
-            filter.timestamp_lower is not None, filter.timestamp_lower or 0,
-            filter.timestamp_upper is not None, filter.timestamp_upper or 0,
-        )
+        with self._open_handle() as handle:
+            snapshot = LIB.qenlo_snapshot_new(
+                handle,
+                filter.user_id is not None, filter.user_id or 0,
+                filter.timestamp_lower is not None, filter.timestamp_lower or 0,
+                filter.timestamp_upper is not None, filter.timestamp_upper or 0,
+            )
         if not snapshot:
             raise QenloError(last_error())
         try:
@@ -501,19 +524,27 @@ class Collection:
 
     def flush(self) -> None:
         """Compact durable WAL state into a canonical snapshot."""
-        self._check(LIB.qenlo_flush(self._require_open()))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_flush(handle))
 
     def export_qn(self, path: str | PathLike[str]) -> None:
         """Atomically export the current generation to a new portable `.qn` file."""
-        self._check(LIB.qenlo_export_qn(self._require_open(), str(path).encode()))
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_export_qn(handle, str(path).encode()))
 
     def close(self) -> None:
         """Close and release the native collection. Idempotent."""
-        if self._handle is not None:
+        with self._state:
+            if self._handle is None:
+                return
             handle, self._handle = self._handle, None
-            status = LIB.qenlo_close(handle)
+            while self._calls:
+                self._state.wait()
+        # Read the close error before freeing: free closes again and resets the native error.
+        try:
+            self._check(LIB.qenlo_close(handle))
+        finally:
             LIB.qenlo_collection_free(handle)
-            self._check(status)
 
     def __enter__(self) -> Collection:
         return self

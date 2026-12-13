@@ -315,9 +315,12 @@ public class QenloCollection private constructor(handle: Pointer?, public val di
     override fun close(): Unit = lock.write {
         handle?.let { value ->
             handle = null
-            val status = NativeApi.value.qenlo_close(value)
-            NativeApi.value.qenlo_collection_free(value)
-            check(status)
+            // Read the close error before freeing: free closes again and resets the native error.
+            try {
+                check(NativeApi.value.qenlo_close(value))
+            } finally {
+                NativeApi.value.qenlo_collection_free(value)
+            }
         }
     }
 }

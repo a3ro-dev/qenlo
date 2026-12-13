@@ -183,9 +183,13 @@ LIB.qenlo_string_free.argtypes = [ctypes.c_void_p]
 LIB.qenlo_string_free.restype = None
 
 
+class QenloError(RuntimeError):
+    """A validation, lifecycle, storage, or native execution failure."""
+
+
 def take_string(pointer: int | None) -> str:
     if not pointer:
-        raise RuntimeError(last_error())
+        raise QenloError(last_error())
     try:
         return ctypes.string_at(pointer).decode("utf-8")
     finally:

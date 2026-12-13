@@ -264,8 +264,8 @@ public final class QenloCollection: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard let value = handle else { return }
         handle = nil
-        let status = qenlo_close(value)
-        qenlo_collection_free(value)
-        try checked(status)
+        // Read the close error before freeing: free closes again and resets the native error.
+        defer { qenlo_collection_free(value) }
+        try checked(qenlo_close(value))
     }
 }
