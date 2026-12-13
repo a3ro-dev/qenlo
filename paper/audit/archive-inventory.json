@@ -17,15 +17,15 @@
     "large_payload_behavior": "use existing manifest/sidecar reference where known; otherwise hash=null and hash_status=skipped_large_payload"
   },
   "summary": {
-    "file_count": 5544,
-    "bytes": 2567174552,
+    "file_count": 5546,
+    "bytes": 2567192063,
     "cohort_file_counts": {
       "a6000_provider_approximate": 41,
       "a6000_strict_gate": 32,
       "a6000_synthetic": 11,
       "android_device_lab": 2,
       "benchmark_results_mirrors": 35,
-      "benchmarks": 60,
+      "benchmarks": 62,
       "eligibility_ablation": 3,
       "gpu_tuning": 44,
       "historical_processed": 154,
@@ -44,7 +44,7 @@
       "a6000_synthetic": 397657,
       "android_device_lab": 3407,
       "benchmark_results_mirrors": 10301318,
-      "benchmarks": 408665,
+      "benchmarks": 426176,
       "eligibility_ablation": 15276350,
       "gpu_tuning": 80090,
       "historical_processed": 2766064,
@@ -5899,6 +5899,26 @@
           ]
         }
       ],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/scale-check/2026-12-13-xeon-4vcpu.jsonl",
+      "size_bytes": 14283,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "8b01c5019f37e9de8053254eeb4492249ff1ae068976b054292f55edeac83e5e",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/scale-check/README.md",
+      "size_bytes": 3228,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "de8ab0a64958fa051b86265d0aa8fc6e7018d4cd136dd72ebcd95de831af63ab",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
       "duplicate_of": null
     },
     {
