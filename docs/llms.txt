@@ -29,6 +29,7 @@ Qenlo is an embedded vector database for durable, exact, metadata-filtered retri
 
 ## Architecture and storage
 
+- [Codebase map](https://a3ro-dev.github.io/qenlo/docs/codebase-map.md): Where each file is, why it is built that way, and what each design choice gained and cost
 - [Architecture specification](https://a3ro-dev.github.io/qenlo/docs/architecture.md): CoreStore, transaction lifecycle, lock protocols, and visibility
 - [.qn storage format](https://a3ro-dev.github.io/qenlo/docs/qn-format-v1.md): Binary file layout, little-endian specs, and atomic exchange semantics
 - [Recovery policy](https://a3ro-dev.github.io/qenlo/docs/recovery-policy.md): Deterministic recovery, fail-closed boundaries, and operator contracts
@@ -40,6 +41,7 @@ Qenlo is an embedded vector database for durable, exact, metadata-filtered retri
 
 - [Benchmark protocol](https://a3ro-dev.github.io/qenlo/docs/benchmark-protocol.md): Reproducible test harness execution and cell definitions
 - [Device lab](https://a3ro-dev.github.io/qenlo/docs/device-lab.md): Multi-platform test runner, profiles, and telemetry handling
+- [Exact filtered search (2026-12-12)](https://a3ro-dev.github.io/qenlo/docs/results-2026-12-12-exact-filtered.md): Qenlo against eight systems on two datasets, six filters and three query modes, with method and limits
 - [Measured results (2026-08-28)](https://a3ro-dev.github.io/qenlo/docs/results-2026-08-28.md): Native Windows benchmark run data and comparisons
 - [Verification record](https://a3ro-dev.github.io/qenlo/docs/verification.md): Verification record, test outcomes, and audit trail
 - [Implementation status](https://a3ro-dev.github.io/qenlo/docs/implementation-status.md): Engineering roadmap status and hardware gates

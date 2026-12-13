@@ -50,9 +50,10 @@ Qenlo is the core database, and these docs cover only Qenlo. [qenlo-memory](http
 
 ## What is new in this release
 
-- Exact CPU search runs certified FP32 at any size and splits large queries across threads. The old 4,096-row cliff is gone.
-- Exact GPU search selects top-k with a tiled kernel, 3 to 4.5 times faster on the device at 10k or more eligible rows.
-- Results are unchanged: every mode is checked against an FP64 reference.
+- Large exact CPU scans score compact int8 codes first, keep every row whose error bound could reach the top k, and rescore those in FP64, so they read about a quarter of the bytes. Kernels: AVX-512 VNNI, AVX2, ARM NEON, and a portable fallback.
+- On one 4 vCPU Xeon, Qenlo was the fastest of the systems tested at exact filtered top-10 search in all 36 setups. See [exact filtered search](results-2026-12-12-exact-filtered.md) for the method and limits.
+- Builds and tests run on Linux, macOS and Windows on x64 and ARM64, plus Android and iOS, on every pull request.
+- Results are unchanged: every mode is checked against an FP64 reference, and a scale check compared 3,200 results up to 4M rows with an independent brute force.
 
 Full notes are in the [changelog](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md).
 
@@ -406,7 +407,7 @@ Canonical vectors, metadata indexes, and prepared scan layouts consume host memo
 
 ### CPU performance
 
-CPU is the default and wins when filtering leaves few candidates. Since beta.2 the exact scan runs certified FP32 at any size and splits large queries across threads. On a 12-thread laptop (100k rows, 384 dimensions, k=10) 30,000 eligible rows went from 6.6 to 3.3 ms and 100,000 from 15.2 to 6.6 ms. That is still not a bound on optimized libraries: earlier retained runs had FAISS Flat and Torch CPU roughly nine times faster on one filtered batch cell, and that gap has not been re-measured against the new scan.
+CPU is the default and wins when filtering leaves few candidates. Since beta.2 the exact scan runs certified FP32 at any size and splits large queries across threads. On a 12-thread laptop (100k rows, 384 dimensions, k=10) 30,000 eligible rows went from 6.6 to 3.3 ms and 100,000 from 15.2 to 6.6 ms. Earlier retained runs had FAISS Flat and Torch CPU roughly nine times faster on one filtered batch cell. The December 2026 int8 scan was re-measured against FAISS Flat and seven other systems on one 4 vCPU Xeon and was faster in all 36 setups ([results](results-2026-12-12-exact-filtered.md)); that is one x86 machine, and Torch CPU was not in that run.
 
 ### GPU portability
 
@@ -753,6 +754,159 @@ print("Found \(response.results.count) results")
 ```
 
 Collections default to CPU. On macOS, binaries compiled with portable GPU support accept a `QenloCollectionConfiguration` with `.automatic` or `.gpuRequired`. Automatic mode reports the active execution route and any fallback. The iOS artifact runs strictly on CPU unless built with custom GPU flags.
+
+
+================================================================================
+Document: Codebase map
+Path: docs/codebase-map.md
+URL: https://a3ro-dev.github.io/qenlo/docs/codebase-map.md
+Description: Where each file is, why it is built that way, and what each design choice gained and cost
+================================================================================
+
+# Codebase map
+
+A dense guide for people and agents who need to change Qenlo. It says where each piece lives, why it is built that way, and what each design choice gained and cost. Numbers come from the files linked next to them; where a number was measured on one machine, it says so.
+
+## One search, end to end
+
+1. An SDK call (Python, TypeScript, Go, Kotlin, Swift) crosses the C ABI in `crates/qenlo-ffi` as UTF-8 and plain buffers. Rust callers use `qenlo::Collection` directly.
+2. `qenlo::Collection::search` (`crates/qenlo/src/lib.rs`) takes a read lock, picks a backend (CPU, WGPU or USearch HNSW), and times every phase into an `ExecutionReport`.
+3. The CPU backend calls `qenlo_core::CoreStore`. `filter` turns the predicate (user id, timestamp range) into an ascending list of eligible row slots.
+4. `scan_rows` scores only those slots. Above a row threshold it scores int8 codes first, keeps every row whose error bound could still reach the top k, and rescores those in FP64. Below it, it runs certified FP32 with FP64 rescoring. If neither SIMD screen exists it accumulates in FP64.
+5. Large scans split into parts on a persistent std-only thread pool (`mod pool`). The parts' top-k lists merge by (distance, id).
+6. The result says which kernel ran (`cpu_distance_path_for`), how many rows were eligible, and what each phase cost. Costs that were not measured are `Measurement::Unavailable`, never zero.
+
+Writes go the other way: `Collection::commit` validates the batch against `CoreStore`, appends a WAL file and publishes it, then applies the batch in memory. Reopen loads the newest snapshot and replays the WALs after it.
+
+## Crates
+
+| Crate | Purpose | Key files |
+| --- | --- | --- |
+| `qenlo-core` | In-memory store, filters and exact CPU search. No I/O, no async. Builds for every target, including wasm32 and RISC-V. | `src/lib.rs` (store, filters, scan, pool, tests), `src/int8.rs` (int8 block kernels) |
+| `qenlo` | The public `Collection`: durability, backend routing, GPU and HNSW paths, reports. | `src/lib.rs` (Collection, router, reports), `src/storage.rs` (snapshots, WAL, HEAD, MANIFEST, admission), `src/gpu.rs` + `src/gpu_exact.wgsl` (WGPU path), `src/usearch_backend.rs` (HNSW), `src/index_state.rs` (disposable index readiness file) |
+| `qenlo-ffi` | Stable C ABI for the non-Rust SDKs. 31 exported functions; every one that can fail runs inside a `catch_unwind` helper (`ffi_status`, `ffi_pointer`, `json_pointer` and similar), so a Rust panic becomes an error, not an abort. Errors go to a thread-local `LAST_ERROR`, read with `qenlo_last_error`. | `src/lib.rs`, `qenlo.h` |
+| `qenlo-mobile` | JNI and C bridge that runs the device-lab suite on Android and iOS and returns JSON. | `src/lib.rs` |
+| `qenlo-browser` | Local inspector: axum web UI and a ratatui terminal UI over one collection. | `src/server.rs`, `src/state.rs`, `src/tui/*`, `src/web/*` |
+| `qenlo-bench` | Benchmark CLI: datasets, replay, OTLP telemetry. | `src/main.rs`, `src/dataset.rs`, `src/replay.rs` |
+| `qenlo-testkit` | Independent FP64 oracle for benchmarks. It never calls Qenlo's scoring or filtering. | `src/lib.rs`, `src/main.rs` |
+| `qenlo-telemetry` | Device-lab collector and dashboard. Privacy-safe wire format shared by all testers. | `src/main.rs`, `dashboard.html` |
+
+Feature flags on `qenlo`: default is the CPU path only. `gpu-wgpu` adds the WGPU path, `usearch` adds HNSW (needs a C++ compiler).
+
+## qenlo-core in detail
+
+**Data layout (`CoreStore`).** Rows live in 1,024-row `Chunk`s (8 rows under test, so every test crosses chunk edges; build with `--cfg qenlo_probe` to test the real size). Each chunk holds:
+- `vectors`: normalized FP32 rows, padded to 8-float lanes.
+- `codes`: int8 codes interleaved in 16-row blocks, four codes at a time, so one 64-byte load holds the same four dimensions of 16 rows and no horizontal sum is needed.
+- `row_codes`: the same codes row by row, for sparse filters where whole blocks would waste reads.
+- `scales`: per-row int8 scale, an upward-rounded L1 norm and the code sum.
+
+Beside the chunks: `rows` (per-row metadata), `slot_timestamps` (one i64 per slot, so a broad range scan reads 8 bytes a row), `ids` (HashMap id to slot), `users` (BTreeMap user to slot set), and `timestamps` (one ordered set of (timestamp, slot)).
+
+**Filters (`filter`).** A user filter walks that user's slot set and checks the timestamp column. A timestamp-only filter walks the ordered index, but once it has seen 1/32 of all rows (`RANGE_SCAN_PROBE_DIVISOR`) it switches to a sequential scan of `slot_timestamps`. The 1/32 was measured on one host; both paths are exact, so a wrong choice costs speed, never results.
+
+**Kernel choice.** `cpu_distance_path_for(eligible_rows, dimension)` is the single source of truth, and search reports it.
+- int8 screening runs when eligible rows reach `INT8_MIN_ROWS` (4,096, or 1,024 with AVX-512 VNNI) and the dimension is at most `INT8_MAX_DIMENSION` (65,536). The VNNI kernel biases the query by +128, so its worst-case sum is 255 × 127 × 65,536 ≈ 2.12e9, just under i32::MAX.
+- Certified FP32 runs while `fp32_dot_error_bound(D)` exists (D × eps < 0.25, about D < 2^21).
+- Otherwise FP64 reference kernels run.
+- Kernels by ISA: AVX-512 VNNI, AVX2+FMA, NEON, portable. `QENLO_NO_AVX512=1` forces AVX2 for testing.
+
+**Why the int8 screen is exact.** Each stored row is `x = scale × code + e` with `|e| ≤ scale/2`. From that and the L1 norms the scan computes an upper bound on each row's true similarity. A row is rescored in FP64 only if its bound can beat the current k-th best exact score, and that cutoff only rises. So the final top k equals the FP64 reference, including ties broken by id. The tests compare every path against `search_reference`.
+
+**Threads.** `mod pool` keeps one worker per hardware thread. A query is split only when each part gets at least 2^18 row-dimensions (2^21 for int8), so small queries stay on one thread. A worker panic is caught and re-raised in the caller with its own message.
+
+**Mutations.** `prepare(&self)` validates and quantizes a batch from a shared reference, so a caller can do it outside its write lock (in parallel above 4,096 adds); `apply_prepared` installs it. A `PreparedBatch` carries the store's identity and generation, so it cannot be applied to a different store or after another write.
+
+## qenlo in detail
+
+**Durability (`storage.rs`).** A collection is a directory:
+- `canonical-<gen>.qdb` snapshots, `wal-<gen>.qwal` write-ahead files (generation zero-padded to 20 digits), a `HEAD` naming the current generation, and a `MANIFEST` with the dimension and the base and durable generations. `.qn` is the separate single-file export format (`export_qn`, `import_qn`).
+- A commit stages `wal-*.pending`, fsyncs it, renames it into place, then writes HEAD. A failure before the rename is a plain error and removes the staged file. A failure after it is `CommitUncertain`, because the data may already be durable.
+- Opening reads HEAD, loads the snapshot, replays WALs in order, verifies checksums, and deletes stale `.pending` files. Corruption fails closed; nothing is silently skipped.
+- `MAX_LOAD_BYTES` (512 MiB by default, about 187k rows at 384 dimensions) caps what a collection may load. In-memory and on-disk adds both check it.
+- Format: [qn-format-v1.md](qn-format-v1.md). Recovery rules: [recovery-policy.md](recovery-policy.md).
+
+**Routing.** `BackendSelection` is `CpuExact`, `Automatic(mode)`, `WgpuRequired(mode)` or `Usearch`. Required backends return an error when they can't run; Automatic falls back to the CPU and reports that it did. Automatic keeps single queries on the CPU at any size, because a batch-1 GPU call lost to the int8 CPU scan at 100k eligible rows on all seven hosts measured ([gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md)). Batches of 8 or more, or a matching `RouterProfile`, go to the GPU.
+
+**GPU (`gpu.rs`, `gpu_exact.wgsl`).** Vectors and metadata stay resident on the device under a hard byte budget (`DEFAULT_GPU_BUDGET_BYTES`, 512 MiB). Scoring is FP32 on the GPU with a different reduction order from the CPU, so scores are checked against the FP64 oracle within 1e-5 and two rows tied within 1e-5 may swap places. Top-k uses a tiled selector: each workgroup sorts 512 scores and keeps its k best, then one workgroup per query merges them. `k` is limited to `MAX_K` (64) on every backend. If the adapter or driver fails, Qenlo returns an error instead of reporting CPU time as GPU time. Design notes: [gpu-design.md](gpu-design.md).
+
+**HNSW (`usearch_backend.rs`).** Optional approximate search. Recall depends on the data and filter and must be measured.
+
+## SDKs
+
+All five load the same `qenlo_ffi` library and wrap the C ABI. Each reads the native error before freeing a handle.
+
+| SDK | Loader | Main file | Notes |
+| --- | --- | --- | --- |
+| Python | ctypes | `sdk/python/src/qenlo/_collection.py`, `_native.py` | `close()` waits for calls in flight. `torch.py` has `TorchIndex`, a derived, non-durable tensor snapshot. Published to PyPI. |
+| TypeScript | koffi | `sdk/typescript/src/index.ts` | Node only. Published to npm. |
+| Go | cgo, rpath to `sdk/go/native/<os>-<arch>` | `sdk/go/qenlo.go` | Native calls and their error reads run on one locked OS thread. Source build. |
+| Kotlin/JVM | JNA, UTF-8 forced | `sdk/kotlin/src/main/kotlin/dev/qenlo/Qenlo.kt` | Source build. |
+| Swift | SwiftPM, links `qenlo_ffi` | `sdk/apple/Sources/Qenlo/Qenlo.swift` | Source build; no binary target yet. |
+
+## Apps
+
+- `apps/android`: device-lab app (`MainActivity.java`, `NativeLab.java`) that calls `qenlo-mobile` over JNI.
+- `apps/ios`: device-lab app (`QenloLabApp.swift`, `LabView.swift`), built with XcodeGen from `project.yml`.
+- `apps/desktop`: Tauri app that starts the `qenlo-browser` engine on 127.0.0.1:3456 and shows its UI.
+
+## Tests and checks
+
+| Where | What it proves |
+| --- | --- |
+| `crates/qenlo-core/src/lib.rs` `mod tests` | Every scan path equals the FP64 reference, including near ties, chunk edges, deletes and every kernel. |
+| `crates/qenlo/tests/recovery.rs` | Restart, corruption, interrupted publication, admission limits. |
+| `crates/qenlo/tests/cpu_quality.rs` | HNSW recall and exact paths on fixtures (`--features usearch`). |
+| `crates/qenlo-core/examples/scale_check.rs` | Large sizes against an independent FP64 brute force. Results in [benchmarks/scale-check](https://github.com/a3ro-dev/qenlo/blob/main/benchmarks/scale-check/README.md). |
+| `crates/qenlo-core/examples/exact_bench.rs` | The December exact-filtered benchmark harness. |
+| `sdk/*/tests` | Each SDK against the real native library. |
+| `scripts/check_docs.py` | Versions and install lines in the docs match the packages. |
+| `scripts/test_*.py` | The benchmark analysis scripts. |
+
+CI is described in [ci.md](ci.md). The `research-evidence` job fails if `llms-full.txt` or `paper/audit/archive-inventory.json` is stale, so regenerate them when you change docs or evidence files.
+
+## Where the evidence lives
+
+| Path | Contents |
+| --- | --- |
+| `docs/results-2026-12-12-exact-filtered.md` | The December benchmark against eight systems: method, tables, limits. |
+| `docs/highlights.md` | Headline numbers, including where Qenlo loses. |
+| `docs/verification.md` | Commands, toolchains, hardware and outcomes of each verification run. |
+| `benchmarks/` | Raw benchmark output by date and campaign. |
+| `benchmark-results/` | Older retained RunPod runs and logs. |
+| `research/` | Experiments, protocols, raw archives, notes. Large `.tar.gz` parts are evidence; do not delete them. |
+| `paper/` | The benchmark paper (`paper/benchmark`), the archived kernel paper, audit files and their scripts. |
+| [docs/history](https://github.com/a3ro-dev/qenlo/tree/main/docs/history) | Old working logs, kept for context. |
+
+## Design choices: what they gained and what they cost
+
+| Choice | Gain | Cost | Source |
+| --- | --- | --- | --- |
+| Exact search only by default | Results equal the FP64 reference; no recall to tune | Time grows with eligible rows; HNSW answers 100k × 384 in 1.5 ms against 12.9 ms exact | [highlights](highlights.md) |
+| Filter first, then score only eligible rows | Narrow filters are cheap (1% eligible: 0.24 ms against Chroma's 43 ms on one laptop) | A broad filter costs as much as no filter | [highlights](highlights.md) |
+| int8 screen with FP64 rescoring | Reads about a quarter of the bytes; single-thread 0.31 to 0.51× of certified FP32 at E=100k on six cloud CPUs | `add` about 16% slower (2.36 to 2.73 µs); about 2 bytes per dimension plus 20 B more per row in memory; loses below about 4,096 rows, so it is off there | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
+| Two int8 layouts (blocks and rows) | Dense and sparse filters both read only what they need | Doubles the int8 memory | `lib.rs` `Chunk` |
+| 1,024-row chunks instead of one buffer | `add` no longer copies the store; build peak at 100k × 384 went 348 to 196 MiB | Scans cross chunk edges; tests use 8-row chunks to cover that | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
+| One ordered (timestamp, slot) set | Saves about 100 B per row against a set per timestamp | Range lookups sort slots afterwards | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
+| Range probe of 1/32 rows before a full timestamp scan | Broad ranges avoid slow index walks | The 1/32 was tuned on one host | `lib.rs` `filter` |
+| Persistent std-only thread pool | No rayon dependency; at 100k rows on a 12-thread laptop, 15.2 to 6.6 ms | Small queries stay single-threaded by design | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
+| Single queries stay on the CPU in Automatic mode | The int8 CPU scan beat a batch-1 GPU call at 100k rows on all seven hosts | The GPU only helps batches of 8 or more | [gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md) |
+| Tiled GPU top-k selector | 1.86 to 0.41 ms at 30k eligible rows, k=64 | More shader code; a faster "lane-minimum" candidate won 5 and lost 7 of 12 paired cells and was rejected | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md), [implementation status](implementation-status.md) |
+| WAL plus snapshots, fail closed | Committed writes survive crashes; corruption is reported, not hidden | No WAL compaction yet; deleted vectors stay in snapshots until rewritten | [recovery-policy](recovery-policy.md) |
+| One C ABI for every SDK | One native library to build and test | Each SDK must copy the error before freeing; ABI error codes are not versioned yet | `qenlo-ffi` |
+
+## Open decisions before 1.0
+
+These are design questions, not bugs. Each needs a choice from the maintainer.
+
+- WAL compaction, and whether snapshots should keep deleted vectors.
+- Versioned ABI error codes.
+- How the Go module ships its native libraries; a Swift binary target and running `swift test` in CI.
+- Whether 512 MiB is the right default for `MAX_LOAD_BYTES`.
+- The `MAX_K` limit of 64, the GPU device budget, and GPU async behaviour.
+- `export_qn` uses hard links, which FAT file systems do not support.
+- CPU `prepare` fsyncs while holding the write lock.
+- The crates and the Python and TypeScript packages are at 0.1.0-beta.2, but the desktop app and Android app manifests say 0.1.0; bump all of them together at release.
 
 
 ================================================================================
@@ -1622,6 +1776,109 @@ The `device lab packages` GitHub workflow produces all outputs above with SHA-25
 Production distribution still requires your code-signing identities: Authenticode for Windows, Developer ID/notarization for macOS, an Android release keystore, and Apple Developer provisioning/TestFlight for iOS. Those identities cannot safely be manufactured or committed by this repository. Do not send unsigned production packages as if they were trusted releases.
 
 GitHub-hosted debug APKs may be signed with a different ephemeral debug key on a later workflow run. If Android refuses an update because signatures differ, uninstall the older tester (its retained local report will be removed) or use a stable release keystore. Upload the retained result before uninstalling.
+
+
+================================================================================
+Document: Exact filtered search (2026-12-12)
+Path: docs/results-2026-12-12-exact-filtered.md
+URL: https://a3ro-dev.github.io/qenlo/docs/results-2026-12-12-exact-filtered.md
+Description: Qenlo against eight systems on two datasets, six filters and three query modes, with method and limits
+================================================================================
+
+# Exact filtered search benchmark, 11–12 Dec 2026
+
+Everything here was measured on one machine: a 4 vCPU Intel Xeon at 2.1 GHz with AVX-512 VNNI, 15 GB RAM, no GPU, Linux. The 4 vCPUs are most likely 2 cores with 2 hyperthreads each, and run-to-run noise on this machine is up to about ±30%, so every Qenlo row is a range over at least two runs. 
+
+## exact (brute-force) filtered vector search, in process
+
+**Claim:** on this machine, Qenlo is the fastest of the systems tested at exact top-10 cosine search, with and without metadata filters, in all 36 setups (2 datasets × 6 filters × 3 modes), at recall 1.0. Every result matches the FP64 reference distance for distance.
+
+![Qenlo's lead over the fastest other system in each of the 36 setups](img/exact-filtered-speedup.png)
+
+![Queries per second for single queries on all cores, Qenlo against the fastest other system](img/exact-filtered-qps.png)
+
+`benchmarks/exact-filtered/charts.py` draws the charts from the paper's `paper/benchmark/build/data.json`, which holds the unrounded numbers behind the tables below (the file is not committed; `python paper/benchmark/data.py` rebuilds it from `benchmarks/exact-filtered/results.jsonl`), using the slowest Qenlo run in each cell.
+
+Queries per second, higher is better. Qenlo shows the range over two runs of the final code (r7). Other systems were measured once each: usearch on GloVe in r5, everything else in r4, and the one cell run in both uses the faster. In the all-cores column a system's one-core result also counts, marked "(1 core)", because an engine is free to use fewer cores than it is given. Qenlo's final numbers come from a later session with newer code than the other systems' runs. Against the same rival numbers, Qenlo's r6 code was also first in all 36 setups, its r4 code (the session the other systems ran in) lost 3, two of them by under 1%, and its r5 code lost 2, all in batched throughput on NYTimes with one user. Throughput for Qenlo uses its batch API.
+
+#### NYTimes, 290k × 256
+
+| filter | eligible | mode | Qenlo (Rust API) | Qenlo (Python SDK) | best other | runner-up |
+|---|---|---|---|---|---|---|
+| none | 289761 | single, 1 thread | 274–295 | – | numpy-1thread 46 | faiss-flat 38 |
+| none | 289761 | single, all cores | 647–654 | 555–598 | qdrant-grpc 49 | numpy-1thread (1 core) 46 |
+| none | 289761 | throughput, 4 threads | 3,860–4,095 | – | faiss-flat 766 | qdrant-grpc 327 |
+| ts50 | 144880 | single, 1 thread | 312–318 | – | faiss-flat 58 | qdrant-edge 34 |
+| ts50 | 144880 | single, all cores | 741–762 | 684–714 | qdrant-grpc 62 | faiss-flat (1 core) 58 |
+| ts50 | 144880 | throughput, 4 threads | 3,804–3,954 | – | qdrant-grpc 491 | faiss-flat 289 |
+| ts10 | 28976 | single, 1 thread | 818–877 | – | faiss-flat 277 | qdrant-edge 258 |
+| ts10 | 28976 | single, all cores | 1,131–1,218 | 1,061–1,075 | faiss-flat (1 core) 277 | qdrant-edge (1 core) 258 |
+| ts10 | 28976 | throughput, 4 threads | 10,800–11,279 | – | qdrant-grpc 1,534 | faiss-flat 1,146 |
+| ts1 | 2897 | single, 1 thread | 8,450–8,692 | – | qdrant-edge 2,010 | usearch-exact 1,653 |
+| ts1 | 2897 | single, all cores | 8,742–8,826 | 5,193–5,459 | qdrant-edge (1 core) 2,010 | usearch-exact (1 core) 1,653 |
+| ts1 | 2897 | throughput, 4 threads | 54,148–61,022 | – | usearch-exact 12,962 | qdrant-edge 7,677 |
+| user0.1 | 290 | single, 1 thread | 76,403–79,497 | – | qdrant-edge 20,988 | usearch-exact 16,881 |
+| user0.1 | 290 | single, all cores | 82,086–83,974 | 30,865–31,392 | qdrant-edge (1 core) 20,988 | usearch-exact (1 core) 16,881 |
+| user0.1 | 290 | throughput, 4 threads | 313,898–327,243 | – | usearch-exact 114,634 | qdrant-edge 32,863 |
+| user+ts50 | 152 | single, 1 thread | 118,340–134,273 | – | usearch-exact 27,880 | qdrant-edge 25,560 |
+| user+ts50 | 152 | single, all cores | 132,753–151,560 | 37,612–38,829 | usearch-exact (1 core) 27,880 | qdrant-edge (1 core) 25,560 |
+| user+ts50 | 152 | throughput, 4 threads | 402,840–438,614 | – | usearch-exact 206,867 | qdrant-edge 35,835 |
+
+#### GloVe, 1.18M × 100
+
+| filter | eligible | mode | Qenlo (Rust API) | Qenlo (Python SDK) | best other | runner-up |
+|---|---|---|---|---|---|---|
+| none | 1183514 | single, 1 thread | 49–55 | – | numpy-1thread 20 | faiss-flat 17 |
+| none | 1183514 | single, all cores | 190–191 | 190–191 | qdrant-grpc 24 | numpy-1thread (1 core) 20 |
+| none | 1183514 | throughput, 4 threads | 1,864–1,921 | – | faiss-flat 453 | qdrant-grpc 124 |
+| ts50 | 591757 | single, 1 thread | 80–92 | – | faiss-flat 21 | usearch-exact 12 |
+| ts50 | 591757 | single, all cores | 250–255 | 256–256 | faiss-flat (1 core) 21 | qdrant-grpc 17 |
+| ts50 | 591757 | throughput, 4 threads | 1,753–1,906 | – | qdrant-grpc 178 | usearch-exact 88 |
+| ts10 | 118351 | single, 1 thread | 213–216 | – | usearch-exact 63 | qdrant-edge 49 |
+| ts10 | 118351 | single, all cores | 348–355 | 352–367 | qdrant-grpc 77 | usearch-exact (1 core) 63 |
+| ts10 | 118351 | throughput, 4 threads | 3,572–3,973 | – | qdrant-grpc 745 | usearch-exact 417 |
+| ts1 | 11835 | single, 1 thread | 1,624–1,700 | – | qdrant-edge 714 | numpy-1thread 695 |
+| ts1 | 11835 | single, all cores | 1,737–1,772 | 1,407–1,599 | qdrant-edge (1 core) 714 | numpy-1thread (1 core) 695 |
+| ts1 | 11835 | throughput, 4 threads | 28,291–31,776 | – | usearch-exact 6,239 | qdrant-grpc 2,743 |
+| user0.1 | 1184 | single, 1 thread | 26,182–27,850 | – | usearch-exact 5,615 | qdrant-edge 4,457 |
+| user0.1 | 1184 | single, all cores | 26,253–28,159 | 18,999–19,771 | usearch-exact (1 core) 5,615 | qdrant-edge (1 core) 4,457 |
+| user0.1 | 1184 | throughput, 4 threads | 116,342–128,547 | – | usearch-exact 40,321 | qdrant-edge 14,113 |
+| user+ts50 | 597 | single, 1 thread | 43,306–43,816 | – | usearch-exact 10,608 | qdrant-edge 7,516 |
+| user+ts50 | 597 | single, all cores | 51,676–54,424 | 28,528–28,639 | usearch-exact (1 core) 10,608 | qdrant-edge (1 core) 7,516 |
+| user+ts50 | 597 | throughput, 4 threads | 321,258–341,217 | – | usearch-exact 77,848 | qdrant-edge 20,146 |
+
+### How it was measured
+
+- **Datasets:** NYTimes (290k × 256) and GloVe (1.18M × 100) from ann-benchmarks, cosine, 1,000 queries (100 for LanceDB, DuckDB and sqlite-vec, which are slow). Each row gets a synthetic `user` id (1,000 users) and a timestamp, so every system filters the same rows.
+- **Filters:** none; timestamp range keeping 50%, 10%, 1% of rows; one user (0.1%); one user and 50% of their timestamps.
+- **Modes:** *single, 1 thread*: one query at a time on one core. *single, all cores*: one query at a time, the engine may use every core. *throughput*: as many queries per second as the system can do on 4 cores, with whatever batching it offers.
+- **Recall** is tie-aware: a hit counts if its true FP64 distance is no larger than the true 10th distance. NYTimes has duplicate vectors, so plain id recall would penalise valid orders. Recall is scored after the clock stops for every system.
+- **Other systems and settings** (each at its best exact setting I could find):
+  - FAISS 1.16.1 `IndexFlatIP`, vectors pre-normalized outside the ingest timing, filters as a bitmap `IDSelector` built outside the query timing (both favour FAISS).
+  - usearch 2.26.6 exact search. Its exact path takes no filter, so for filtered cases the eligible rows are copied out first, outside the timing (favours usearch).
+  - Qdrant 1.20.3, built from source, over **gRPC** (`prefer_grpc=True`, port 6334): plain storage with `exact=True`, integer payload indexes on both filter fields, indexing off, `with_payload=False`; throughput uses batches of 64.
+  - Qdrant Edge (qdrant-edge-py 0.9.0), Qdrant's in-process engine, tuned per Qdrant's docs: payload in RAM, integer payload indexes, HNSW off, optimized into 4 segments, nothing returned but ids and scores.
+  - LanceDB 0.42.1 brute force with prefilter, default threads (no index, so recall 1.0; IVF-PQ is approximate and out of scope here).
+  - DuckDB 2.0.1 SQL brute force on one thread (`SET threads=1`); sqlite-vec 0.1.9 `vec0` with metadata columns; NumPy 2.5.5 matvec on one thread.
+- **Qenlo** rows come from two front ends: the Rust API (`crates/qenlo-core/examples/exact_bench.rs`) and the Python SDK (`Collection.search`, one call per query). The other systems were driven from Python, so the Rust rows skip a Python call per query that the other rows pay. The Python SDK column is the like-for-like comparison. Both Qenlo front ends run 20 untimed warm-up queries before each setup; the other systems run none.
+
+### How Qenlo gets there
+
+Each row is stored as padded FP32 and as int8 codes with a per-row scale. A query first scans int8 codes with VNNI (AVX-512), AVX2, NEON or portable kernels, keeps every row whose certified upper bound can still reach the top k, and rescores those in FP64. Single queries read row-major codes with prefetch; dense batches read 16-row interleaved blocks behind a branch-free FP32 screen. Filters use a user index, a timestamp index, and a timestamp column for broad ranges. Batch ingest normalizes and quantizes in parallel and builds the id and timestamp indexes in bulk.
+
+### Where Qenlo is not ahead, or costs more
+
+- **Ingest:** Qenlo loads NYTimes in 0.6 s and GloVe in 1.5–1.6 s (Rust batch API; 1.0 s and 2.5 s through the Python SDK). FAISS takes 0.15 s and 0.25 s, but it only copies pre-normalized vectors and keeps no metadata. DuckDB loads GloVe in 1.0 s. Qenlo loads faster than sqlite-vec (2.7 s / 8.8 s), Qdrant Edge (7.9 s / 33.7 s) and Qdrant over gRPC (12.6 s / 44.2 s). It loads faster than LanceDB on NYTimes (1.1 s), and on GloVe the two are about even (LanceDB 1.6 s). So Qenlo is not the fastest at ingest.
+![Ingest time for each system on both datasets](img/exact-filtered-ingest.png)
+
+- **Memory** (worked out from the storage layout, not measured): int8 codes are stored twice (row-major for single queries, interleaved for batches), which costs `d` extra bytes per row on top of `4d` FP32 and `d` codes.
+- **Python SDK on tiny filtered sets:** each SDK call costs roughly 15–20 µs on top of the engine (ctypes, the JSON execution report, result objects), down from about 23 µs before this work. The Python runner measured only single queries on all cores (12 of the 36 cells; the 36-cell lead is for the Rust API). Through Python, Qenlo is ahead in every one of those 12 cells, but on the smallest filters the lead shrinks, down to 1.35× on NYTimes user+ts50 (37.6k queries/s versus usearch's 27.9k on one core, on rows copied out in advance).
+- **Hardware:** results are x86 with AVX-512 VNNI only. The AVX2 path was also measured on this CPU (`qenlo-avx2` rows). ARM64 builds and passes its tests under qemu-user (NEON kernels), but no speed is claimed for ARM, and no GPU was available. An earlier GPU test of a CUDA prototype that Qenlo doesn't ship was 1.29x slower than FAISS's GPU flat index (see [highlights](highlights.md)); that is a different benchmark from this CPU one.
+- **HNSW / approximate search** was out of scope after the goal was set to exact filtered search, so no ANN quality or build-time claim is made.
+
+## Reproducing
+
+Scripts are in [`benchmarks/exact-filtered/`](../benchmarks/exact-filtered/): `exact_prep.py` builds the workload and FP64 ground truth from an ann-benchmarks dataset, `run_exact.sh` runs each system and appends rows to `results.jsonl`, `final_table.py` builds the tables above. Build `cargo build --release -p qenlo-core --examples` and `-p qenlo-ffi` first. Qdrant needs a running server on gRPC port 6334.
 
 
 ================================================================================

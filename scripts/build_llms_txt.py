@@ -23,6 +23,7 @@ DOCS_CATALOG = [
         ("docs/sdks/swift.md", "Swift SDK", "Swift bindings over the shared C ABI"),
     ]),
     ("Architecture and storage", [
+        ("docs/codebase-map.md", "Codebase map", "Where each file is, why it is built that way, and what each design choice gained and cost"),
         ("docs/architecture.md", "Architecture specification", "CoreStore, transaction lifecycle, lock protocols, and visibility"),
         ("docs/qn-format-v1.md", ".qn storage format", "Binary file layout, little-endian specs, and atomic exchange semantics"),
         ("docs/recovery-policy.md", "Recovery policy", "Deterministic recovery, fail-closed boundaries, and operator contracts"),
@@ -33,6 +34,7 @@ DOCS_CATALOG = [
     ("Research and verification", [
         ("docs/benchmark-protocol.md", "Benchmark protocol", "Reproducible test harness execution and cell definitions"),
         ("docs/device-lab.md", "Device lab", "Multi-platform test runner, profiles, and telemetry handling"),
+        ("docs/results-2026-12-12-exact-filtered.md", "Exact filtered search (2026-12-12)", "Qenlo against eight systems on two datasets, six filters and three query modes, with method and limits"),
         ("docs/results-2026-08-28.md", "Measured results (2026-08-28)", "Native Windows benchmark run data and comparisons"),
         ("docs/verification.md", "Verification record", "Verification record, test outcomes, and audit trail"),
         ("docs/implementation-status.md", "Implementation status", "Engineering roadmap status and hardware gates"),

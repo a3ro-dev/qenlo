@@ -19,6 +19,7 @@
   * [Swift and Apple](sdks/swift.md)
 
 * **Internals**
+  * [Codebase map](codebase-map.md)
   * [Architecture](architecture.md)
   * [Storage format (.qn)](qn-format-v1.md)
   * [Recovery policy](recovery-policy.md)
@@ -27,7 +28,8 @@
 
 * **Research**
   * [Benchmark protocol](benchmark-protocol.md)
-  * [Measured results](results-2026-08-28.md)
+  * [Exact filtered search (Dec 2026)](results-2026-12-12-exact-filtered.md)
+  * [Measured results (Aug 2026)](results-2026-08-28.md)
   * [Verification record](verification.md)
   * [Device lab](device-lab.md)
 
