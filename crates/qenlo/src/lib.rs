@@ -165,11 +165,19 @@ pub struct CollectionConfig {
     pub gpu_allocation_budget_bytes: u64,
 }
 
-/// Admission budget for canonical loading, the aligned exact-CPU scan view, and durable writes.
-/// The estimate also allows 512 bytes per row for metadata indexes and bookkeeping; it is not RSS.
+/// Storage limits and housekeeping for a collection.
 #[derive(Debug, Clone, Copy)]
 pub struct StorageOptions {
+    /// Admission budget for canonical loading, the aligned exact-CPU scan view, and durable
+    /// writes. The estimate also allows 512 bytes per row for metadata indexes and bookkeeping;
+    /// it is not RSS. Default 10 GiB, or 512 MiB on Android, iOS and 32-bit targets.
     pub max_load_bytes: u64,
+    /// A durable commit writes one WAL file. Once this many have built up since the last
+    /// snapshot, the commit also flushes, which writes a snapshot and deletes them. 0 never
+    /// flushes automatically. Default 64.
+    pub auto_flush_wal_files: u64,
+    /// The same, counted in WAL bytes. 0 never flushes automatically. Default 64 MiB.
+    pub auto_flush_wal_bytes: u64,
 }
 
 /// When a stale derived index may be rebuilt.
@@ -207,6 +215,8 @@ impl Default for StorageOptions {
     fn default() -> Self {
         Self {
             max_load_bytes: storage::MAX_LOAD_BYTES,
+            auto_flush_wal_files: 64,
+            auto_flush_wal_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -368,6 +378,10 @@ pub struct CommitReport {
     pub mutations: usize,
     pub total_duration: Duration,
     pub persistence: Measurement<Duration>,
+    /// Time spent on an automatic flush this commit triggered (see
+    /// [`StorageOptions::auto_flush_wal_files`]). If that flush failed, the commit is still
+    /// durable in the WAL, the reason is given here and the next commit tries again.
+    pub auto_flush: Measurement<Duration>,
 }
 
 /// Canonical, durable, and derived readiness state; contains no row payloads.
@@ -699,7 +713,8 @@ impl Collection {
         ))
     }
 
-    /// Open with an explicit budget, for collections above the 512 MiB default.
+    /// Open with an explicit budget, for collections above the default (10 GiB, or 512 MiB on
+    /// phones and 32-bit targets).
     pub async fn open_with_options(
         path: impl AsRef<Path>,
         config: CollectionConfig,
@@ -750,7 +765,7 @@ impl Collection {
         Ok(())
     }
 
-    /// Delete one row immediately and durably; IDs are never reused.
+    /// Delete one row immediately and durably. The ID stays taken until [`Self::compact`].
     pub fn delete(&self, id: u64) -> Result<(), Error> {
         let operation_id = NEXT_OPERATION_ID.fetch_add(1, Ordering::Relaxed);
         let _span = self.operation_span("delete", operation_id).entered();
@@ -1193,8 +1208,22 @@ impl Collection {
     /// Write a snapshot of the current generation and delete the WAL files it covers.
     ///
     /// Durable mutations are already synced; flushing bounds how much WAL `open` replays.
+    /// Commits also flush on their own once enough WAL builds up (see [`StorageOptions`]).
     pub fn flush(&self) -> Result<(), Error> {
         self.inner.write_blocking().flush()
+    }
+
+    /// Drop deleted rows so their vectors stop taking memory, disk and load budget.
+    ///
+    /// Search results do not change. Deleted IDs can be added again afterwards, and
+    /// [`Self::get_record`] no longer returns them. A durable collection writes a new snapshot
+    /// one generation later and deletes the WAL files it covers. Live rows are copied once, so
+    /// the peak is twice their memory. Does nothing when no row is deleted.
+    pub fn compact(&self) -> Result<(), Error> {
+        self.inner.write_blocking().compact()?;
+        #[cfg(feature = "gpu-wgpu")]
+        self.invalidate_gpu_row_cache();
+        Ok(())
     }
 
     /// Atomically export the current canonical generation as one portable `.qn` file.
@@ -1254,6 +1283,9 @@ struct CollectionState {
     durable_generation: Option<u64>,
     /// Newest on-disk snapshot. WAL commits advance `durable_generation` but not this.
     snapshot_generation: Option<u64>,
+    /// WAL files and bytes written since that snapshot; they drive the automatic flush.
+    wal_files_since_snapshot: u64,
+    wal_bytes_since_snapshot: u64,
     recovered_interrupted_write: bool,
     closed: bool,
     storage_lock: Option<std::fs::File>,
@@ -1287,6 +1319,8 @@ impl CollectionState {
             path: None,
             durable_generation: None,
             snapshot_generation: None,
+            wal_files_since_snapshot: 0,
+            wal_bytes_since_snapshot: 0,
             recovered_interrupted_write: false,
             closed: false,
             storage_lock: None,
@@ -1325,6 +1359,8 @@ impl CollectionState {
             path: None,
             durable_generation: None,
             snapshot_generation: None,
+            wal_files_since_snapshot: 0,
+            wal_bytes_since_snapshot: 0,
             recovered_interrupted_write: opened.recovered_interrupted_write,
             closed: false,
             storage_lock: None,
@@ -1422,6 +1458,8 @@ impl CollectionState {
             path: Some(path),
             durable_generation: Some(durable_generation),
             snapshot_generation: Some(opened.snapshot_generation),
+            wal_files_since_snapshot: opened.wal_files,
+            wal_bytes_since_snapshot: opened.wal_bytes,
             recovered_interrupted_write: opened.recovered_interrupted_write,
             closed: false,
             storage_lock: Some(opened.lock),
@@ -1545,19 +1583,26 @@ impl CollectionState {
             .map_err(|error| Error::Storage(error.to_string()))?;
             let persistence = if let Some(path) = &self.path {
                 let writing = Instant::now();
-                if let Err(error) = storage::append_wal(
+                match storage::append_wal(
                     path,
                     self.store.dimension(),
                     self.store.generation(),
                     &core_mutations,
                     self.storage_options.max_load_bytes,
                 ) {
-                    if matches!(error, storage::StorageError::CommitUncertain(_)) {
-                        self.closed = true;
-                        self.storage_lock = None;
-                        return Err(Error::CommitUncertain(error.to_string()));
+                    Ok(bytes) => {
+                        self.wal_files_since_snapshot += 1;
+                        self.wal_bytes_since_snapshot =
+                            self.wal_bytes_since_snapshot.saturating_add(bytes);
                     }
-                    return Err(Error::Storage(error.to_string()));
+                    Err(error) => {
+                        if matches!(error, storage::StorageError::CommitUncertain(_)) {
+                            self.closed = true;
+                            self.storage_lock = None;
+                            return Err(Error::CommitUncertain(error.to_string()));
+                        }
+                        return Err(Error::Storage(error.to_string()));
+                    }
                 }
                 Measurement::Available(writing.elapsed())
             } else {
@@ -1578,6 +1623,7 @@ impl CollectionState {
             self.finish_mutation(previous_generation, &changed_ids);
             persistence
         };
+        let auto_flush = self.auto_flush();
         let report = CommitReport {
             operation_id: 0,
             lock_wait: Duration::ZERO,
@@ -1586,9 +1632,70 @@ impl CollectionState {
             mutations: mutations.len(),
             total_duration: started.elapsed(),
             persistence,
+            auto_flush,
         };
         self.last_commit = Some(report.clone());
         Ok(report)
+    }
+
+    /// Flush when enough WAL has built up since the last snapshot. The commit that called this
+    /// is already durable, so a failure is reported, not returned; the next commit retries.
+    fn auto_flush(&mut self) -> Measurement<Duration> {
+        if self.path.is_none() {
+            return Measurement::unavailable("in-memory collection");
+        }
+        let options = self.storage_options;
+        let due = (options.auto_flush_wal_files != 0
+            && self.wal_files_since_snapshot >= options.auto_flush_wal_files)
+            || (options.auto_flush_wal_bytes != 0
+                && self.wal_bytes_since_snapshot >= options.auto_flush_wal_bytes);
+        if !due {
+            return Measurement::unavailable("not due");
+        }
+        let started = Instant::now();
+        match self.flush() {
+            Ok(()) => Measurement::Available(started.elapsed()),
+            Err(error) => {
+                tracing::warn!(%error, "automatic flush failed; the commit is durable in the WAL");
+                Measurement::unavailable(format!("automatic flush failed: {error}"))
+            }
+        }
+    }
+
+    fn compact(&mut self) -> Result<(), Error> {
+        self.ensure_open()?;
+        if self.store.live_len() == self.store.len() {
+            return Ok(());
+        }
+        let compacted = self.store.compacted()?;
+        if let Some(path) = &self.path {
+            storage::write_snapshot_with_limit(
+                path,
+                &compacted,
+                self.storage_options.max_load_bytes,
+            )
+            .map_err(|error| match error {
+                storage::StorageError::CommitUncertain(_) => {
+                    Error::CommitUncertain(error.to_string())
+                }
+                error => Error::Storage(error.to_string()),
+            })
+            .inspect_err(|error| {
+                if matches!(error, Error::CommitUncertain(_)) {
+                    self.closed = true;
+                    self.storage_lock = None;
+                }
+            })?;
+            self.durable_generation = Some(compacted.generation());
+            self.snapshot_generation = self.durable_generation;
+            self.wal_files_since_snapshot = 0;
+            self.wal_bytes_since_snapshot = 0;
+        }
+        self.store = compacted;
+        // Slots moved, so nothing prepared for the old layout can be patched in place.
+        self.prepared_generation = None;
+        self.preparation_reason = PreparationReason::Mutation;
+        Ok(())
     }
 
     fn finish_mutation(&mut self, previous_generation: u64, changed_ids: &[u64]) {
@@ -1629,6 +1736,11 @@ impl CollectionState {
             mutations: 1,
             total_duration,
             persistence,
+            auto_flush: self
+                .last_commit
+                .as_ref()
+                .map(|r| r.auto_flush.clone())
+                .unwrap_or_else(|| Measurement::unavailable("no commit")),
         });
     }
 
@@ -2031,6 +2143,8 @@ impl CollectionState {
             .map_err(|error| Error::Storage(error.to_string()))?;
         self.durable_generation = Some(self.store.generation());
         self.snapshot_generation = self.durable_generation;
+        self.wal_files_since_snapshot = 0;
+        self.wal_bytes_since_snapshot = 0;
         Ok(())
     }
 
@@ -2200,6 +2314,7 @@ mod tests {
             // Two 2D rows fit in 1,256 bytes (see storage admission tests); a third does not.
             let options = StorageOptions {
                 max_load_bytes: 1256,
+                ..StorageOptions::default()
             };
             let collection = Collection::new_with_options(CollectionConfig::cpu_exact(2), options)
                 .await
@@ -2269,19 +2384,6 @@ mod tests {
     fn flush_compacts_committed_wal_files() {
         block_on(async {
             let path = temp_dir("flush-compacts");
-            let wal_count = |path: &PathBuf| {
-                std::fs::read_dir(path)
-                    .unwrap()
-                    .filter(|entry| {
-                        entry
-                            .as_ref()
-                            .unwrap()
-                            .file_name()
-                            .to_string_lossy()
-                            .ends_with(".qwal")
-                    })
-                    .count()
-            };
             let config = CollectionConfig::cpu_exact(2);
             let collection = Collection::create(&path, config.clone()).await.unwrap();
             for id in 1..=5 {
@@ -2303,6 +2405,176 @@ mod tests {
             reopened.close().unwrap();
             std::fs::remove_dir_all(path).unwrap();
         });
+    }
+
+    fn wal_count(path: &PathBuf) -> usize {
+        std::fs::read_dir(path)
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".qwal")
+            })
+            .count()
+    }
+
+    #[test]
+    fn commits_flush_on_their_own_once_enough_wal_builds_up() {
+        block_on(async {
+            let path = temp_dir("auto-flush-files");
+            let config = CollectionConfig::cpu_exact(2);
+            let options = StorageOptions {
+                auto_flush_wal_files: 3,
+                ..StorageOptions::default()
+            };
+            let collection = Collection::create_with_options(&path, config.clone(), options)
+                .await
+                .unwrap();
+            collection.add(1, 1, 0, &[1.0, 0.0]).unwrap();
+            collection.add(2, 1, 0, &[0.0, 1.0]).unwrap();
+            assert_eq!(wal_count(&path), 2);
+            let report = collection.commit(&[Mutation::Delete(1)]).unwrap();
+            assert!(matches!(report.auto_flush, Measurement::Available(_)));
+            assert_eq!(wal_count(&path), 0);
+            assert_eq!(collection.stats().durable_generation, Some(3));
+            collection.add(3, 1, 0, &[1.0, 1.0]).unwrap();
+            collection.close().unwrap();
+
+            // The count carries over a reopen: one WAL is on disk, so two more commits flush.
+            let reopened = Collection::open_with_options(&path, config.clone(), options)
+                .await
+                .unwrap();
+            assert_eq!(reopened.stats().live_rows, 2);
+            reopened.add(4, 1, 0, &[1.0, 2.0]).unwrap();
+            assert_eq!(wal_count(&path), 2);
+            reopened.add(5, 1, 0, &[2.0, 1.0]).unwrap();
+            assert_eq!(wal_count(&path), 0);
+            reopened.close().unwrap();
+            let reopened = Collection::open(&path, config).await.unwrap();
+            assert_eq!(reopened.stats().live_rows, 4);
+            reopened.close().unwrap();
+            std::fs::remove_dir_all(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn commits_flush_on_wal_bytes_too() {
+        block_on(async {
+            let path = temp_dir("auto-flush-bytes");
+            // Each one-row WAL file at d=64 is a little over 300 bytes.
+            let options = StorageOptions {
+                auto_flush_wal_files: 0,
+                auto_flush_wal_bytes: 1_000,
+                ..StorageOptions::default()
+            };
+            let collection =
+                Collection::create_with_options(&path, CollectionConfig::cpu_exact(64), options)
+                    .await
+                    .unwrap();
+            let mut flushed_after = None;
+            for id in 1..=10u64 {
+                collection.add(id, 1, 0, &[id as f32; 64]).unwrap();
+                if wal_count(&path) == 0 {
+                    flushed_after = Some(id);
+                    break;
+                }
+            }
+            assert_eq!(flushed_after, Some(4));
+            collection.close().unwrap();
+            std::fs::remove_dir_all(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn compact_drops_deleted_rows_durably_and_frees_their_ids() {
+        block_on(async {
+            let path = temp_dir("compact");
+            let config = CollectionConfig::cpu_exact(2);
+            let collection = Collection::create(&path, config.clone()).await.unwrap();
+            for id in 1..=6u64 {
+                collection
+                    .add(id, id % 2, id as i64, &[1.0, id as f32])
+                    .unwrap();
+            }
+            collection.delete_batch(&[2, 5]).unwrap();
+            let before = collection
+                .search(&[1.0, 0.0], &Filter::ALL, 10)
+                .await
+                .unwrap();
+            let generation = collection.stats().generation;
+
+            collection.compact().unwrap();
+            let stats = collection.stats();
+            assert_eq!((stats.rows, stats.live_rows), (4, 4));
+            assert_eq!(stats.generation, generation + 1);
+            assert_eq!(stats.durable_generation, Some(generation + 1));
+            assert_eq!(wal_count(&path), 0);
+            assert!(collection.get_record(2).is_none());
+            let after = collection
+                .search(&[1.0, 0.0], &Filter::ALL, 10)
+                .await
+                .unwrap();
+            let pairs = |response: &SearchResponse| {
+                response
+                    .results
+                    .iter()
+                    .map(|hit| (hit.id, hit.distance))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(pairs(&after), pairs(&before));
+            collection.compact().unwrap();
+            assert_eq!(
+                collection.stats().generation,
+                generation + 1,
+                "nothing to drop"
+            );
+
+            collection.add(2, 0, 2, &[0.0, 1.0]).unwrap();
+            collection.close().unwrap();
+            let reopened = Collection::open(&path, config).await.unwrap();
+            let stats = reopened.stats();
+            assert_eq!((stats.rows, stats.live_rows), (5, 5));
+            assert!(reopened.get_record(5).is_none());
+            assert_eq!(
+                reopened.get_record(2).map(|record| record.timestamp()),
+                Some(2)
+            );
+            reopened.close().unwrap();
+            std::fs::remove_dir_all(path).unwrap();
+        });
+    }
+
+    #[test]
+    fn compact_works_in_memory() {
+        block_on(async {
+            let collection = Collection::new(CollectionConfig::cpu_exact(2))
+                .await
+                .unwrap();
+            collection.add(1, 1, 0, &[1.0, 0.0]).unwrap();
+            collection.add(2, 1, 0, &[0.0, 1.0]).unwrap();
+            collection.delete(1).unwrap();
+            collection.compact().unwrap();
+            assert_eq!(collection.stats().rows, 1);
+            collection.add(1, 1, 0, &[1.0, 0.0]).unwrap();
+            assert_eq!(collection.stats().live_rows, 2);
+        });
+    }
+
+    #[test]
+    fn default_load_budget_is_10_gib_on_desktop_and_512_mib_on_phones() {
+        let expected = if cfg!(any(
+            target_os = "android",
+            target_os = "ios",
+            target_pointer_width = "32"
+        )) {
+            512 << 20
+        } else {
+            10 << 30
+        };
+        assert_eq!(StorageOptions::default().max_load_bytes, expected);
     }
 
     #[test]
@@ -2651,6 +2923,7 @@ mod tests {
             let options = StorageOptions {
                 // One 2D row (628 admitted bytes) fits; two rows do not.
                 max_load_bytes: 700,
+                ..StorageOptions::default()
             };
             let collection = Collection::create_with_options(&path, config.clone(), options)
                 .await
@@ -2685,6 +2958,7 @@ mod tests {
                 StorageOptions {
                     // One 2D row (628 admitted bytes) fits; two rows do not.
                     max_load_bytes: 700,
+                    ..StorageOptions::default()
                 },
             )
             .await
