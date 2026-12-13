@@ -33,6 +33,7 @@ DOCS_CATALOG = [
     ("Research and verification", [
         ("docs/benchmark-protocol.md", "Benchmark protocol", "Reproducible test harness execution and cell definitions"),
         ("docs/device-lab.md", "Device lab", "Multi-platform test runner, profiles, and telemetry handling"),
+        ("docs/results-2026-12-12-exact-filtered.md", "Exact filtered search (2026-12-12)", "Qenlo against eight systems on two datasets, six filters and three query modes, with method and limits"),
         ("docs/results-2026-08-28.md", "Measured results (2026-08-28)", "Native Windows benchmark run data and comparisons"),
         ("docs/verification.md", "Verification record", "Verification record, test outcomes, and audit trail"),
         ("docs/implementation-status.md", "Implementation status", "Engineering roadmap status and hardware gates"),
