@@ -1728,6 +1728,15 @@ Description: Verification record, test outcomes, and audit trail
 
 # Verification record
 
+## Scale check (2026-12-13)
+
+`crates/qenlo-core/examples/scale_check.rs` compared every `search` and `search_batch`
+result with an independent FP64 brute force: nine synthetic sizes from 40 × 2,200,000 to
+4,000,000 × 96, each under four filters (0 to 4,000,000 eligible rows), plus real GIST
+1M × 960, a run with the AVX-512 kernels disabled, and aarch64 NEON under qemu-user. All
+3,200 results were exact.
+Method and numbers: [benchmarks/scale-check](https://github.com/a3ro-dev/qenlo/blob/main/benchmarks/scale-check/README.md).
+
 ## Exact filtered search work (2026-12-12)
 
 Linux, 4 vCPU Xeon 2.1 GHz with AVX-512 VNNI, 15 GB RAM, no GPU, rustc 1.98.0.
