@@ -1923,12 +1923,13 @@ impl CollectionState {
     ) -> SearchResponse {
         let cpu_distance_path = if output.actual_backend == BackendKind::Cpu {
             match &output.candidates {
-                Measurement::Available(rows) => {
-                    Some(qenlo_core::cpu_distance_path_for_eligible_count(
-                        usize::try_from(*rows).unwrap_or(usize::MAX),
-                    ))
+                Measurement::Available(rows) => Some(qenlo_core::cpu_distance_path_for(
+                    usize::try_from(*rows).unwrap_or(usize::MAX),
+                    self.store.dimension(),
+                )),
+                Measurement::Unavailable(_) => {
+                    Some(qenlo_core::cpu_distance_path_for(0, self.store.dimension()))
                 }
-                Measurement::Unavailable(_) => Some(qenlo_core::cpu_distance_path()),
             }
         } else {
             None
