@@ -17,6 +17,8 @@ pub(crate) const BLOCK_ROWS: usize = 16;
 /// The query's codes in both forms a kernel may want, zero-padded to the code stride.
 pub(crate) struct QueryCodes {
     pub(crate) signed: Vec<i8>,
+    /// Read only by the x86-64 AVX-512 VNNI kernel (`vpdpbusd` takes unsigned bytes).
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub(crate) biased: Vec<u8>,
 }
 
@@ -35,7 +37,9 @@ pub(crate) type BlockKernel = fn(&QueryCodes, &[i8], &[i32; BLOCK_ROWS]) -> [i32
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Isa {
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     Avx512Vnni,
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     Avx2,
     #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
     Neon,
