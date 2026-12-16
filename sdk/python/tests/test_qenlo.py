@@ -43,7 +43,7 @@ def test_execution_configuration_validation() -> None:
         Collection.memory(3, gpu_allocation_budget_bytes=-1)
 
 
-def test_atomic_batches_and_non_reusable_ids() -> None:
+def test_atomic_batches_and_id_reuse_after_compaction() -> None:
     with Collection.memory(3) as db:
         db.add(fixture()[0])
         with pytest.raises(QenloError):
@@ -52,6 +52,9 @@ def test_atomic_batches_and_non_reusable_ids() -> None:
         db.delete(9)
         with pytest.raises(QenloError):
             db.add(fixture()[0])
+        db.compact()
+        db.add(fixture()[0])
+        assert db.stats().live_rows == 1
 
 
 def test_bulk_buffer_owns_values_and_accepts_read_only_exporters() -> None:
@@ -88,8 +91,9 @@ def test_durable_reopen_and_delete_batch(tmp_path) -> None:
         db.add_batch(fixture())
         db.delete_batch((2, 4))
         db.flush()
+        db.compact()
     with Collection.open(path, 3) as db:
-        assert db.stats().live_rows == 2
+        assert db.stats().rows == db.stats().live_rows == 2
         assert [hit.id for hit in db.search((1.0, 0.0, 0.0)).results] == [9, 6]
 
 
@@ -222,3 +226,17 @@ def test_native_string_failures_raise_qenlo_error() -> None:
 
     with pytest.raises(QenloError):
         take_string(None)
+
+
+def test_wrong_abi_rejected_before_binding_collection_functions(monkeypatch) -> None:
+    import ctypes
+    import runpy
+    from unittest.mock import Mock
+
+    import qenlo._native as native
+
+    library = Mock(spec=["qenlo_abi_version"])
+    library.qenlo_abi_version.return_value = 42
+    monkeypatch.setattr(ctypes, "CDLL", lambda path: library)
+    with pytest.raises(RuntimeError, match="Incompatible Qenlo ABI 42, expected 1"):
+        runpy.run_path(native.__file__)

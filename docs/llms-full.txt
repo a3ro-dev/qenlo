@@ -15,17 +15,16 @@ Description: Core introduction, boundaries, and documentation index
 
 Qenlo is an embedded vector store. It runs inside your application, keeps its records in one durable file, applies your metadata filters *before* ranking, and returns exact nearest neighbours. There is no server to run and no network access.
 
-The current release is `0.1.0-beta.2`. The storage format and API have not changed since 0.1.0-alpha.11. Performance numbers on this site are tied to the hardware they were measured on.
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE). Performance numbers on this site are tied to the hardware they were measured on.
 
 ## Install
 
 | Language | Command |
 | --- | --- |
-| Rust | `cargo add qenlo` |
-| Python | `pip install qenlo` |
-| TypeScript | `npm install @a3ro.dev/qenlo` |
+| Python | `pip install qenlo==1.0.0` |
+| TypeScript | `npm install @a3ro.dev/qenlo@1.0.0` |
 
-Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
+Download the [1.0 binaries and SHA256SUMS](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0) for [Go](sdks/go.md), [Kotlin/JVM](sdks/kotlin.md), [Swift](sdks/swift.md) and [native C ABI clients](sdks/rust.md).
 
 ## Benchmark
 
@@ -40,7 +39,7 @@ Qenlo is the core database, and these docs cover only Qenlo. [qenlo-memory](http
 ## Where to go
 
 <div class="card-grid">
-<a href="#/quickstart"><strong>Quickstart</strong><span>Create a collection, filter, search, reopen it.</span></a>
+<a href="#/quickstart"><strong>Quickstart</strong><span>Add records and run a filtered search.</span></a>
 <a href="#/concepts"><strong>Core concepts</strong><span>Records, filters, exact search and the execution report.</span></a>
 <a href="#/browser"><strong>Collection browser</strong><span>Inspect a collection from the terminal, web or desktop.</span></a>
 <a href="#/use-cases"><strong>Use cases</strong><span>Where Qenlo fits, and where it does not.</span></a>
@@ -71,49 +70,16 @@ Description: Build from source, create collections, insert, search, and reopen
 
 # Quickstart
 
-Create a collection, add records, search with a filter, and reopen it. Every example uses 3-dimensional vectors so you can read them; use your embedding model's dimension in practice.
+Create a collection, add records, and search with a filter. Every example uses 3-dimensional vectors so you can read them; use your embedding model's dimension in practice.
 
 A record is `(id, user_id, timestamp, vector)`. A filter selects live records by optional `user_id` and a timestamp range (start inclusive, end exclusive), and search ranks only those records.
 
-## Rust
-
-```bash
-cargo add qenlo
-cargo add tokio --features full
-```
-
-```rust
-use qenlo::{Collection, CollectionConfig, Filter, NewRecord, TimestampRange};
-
-#[tokio::main]
-async fn main() -> Result<(), qenlo::Error> {
-    let config = CollectionConfig::cpu_exact(3);
-    let db = Collection::create("./notes.qenlo", config.clone()).await?;
-
-    db.add_batch(&[
-        NewRecord { id: 1, user_id: 7, timestamp: 10, vector: vec![1.0, 0.0, 0.0] },
-        NewRecord { id: 2, user_id: 7, timestamp: 20, vector: vec![0.0, 1.0, 0.0] },
-    ])?;
-
-    let filter = Filter::new(Some(7), TimestampRange::new(Some(0), Some(30)));
-    let response = db.search(&[1.0, 0.0, 0.0], &filter, 10).await?;
-    assert_eq!(response.results[0].id, 1);
-
-    db.delete(1)?;
-    db.close()?;
-
-    let reopened = Collection::open("./notes.qenlo", config).await?;
-    assert_eq!(reopened.filter(&Filter::ALL), vec![2]);
-    Ok(())
-}
-```
-
-Use a new path for `create`. Collections larger than the default admission limit need an explicit budget through `Collection::new_with_options` and `StorageOptions { max_load_bytes }`.
+Use the [official 1.0 binaries](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Verify downloaded files against `SHA256SUMS`. The [license](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE) allows free noncommercial use and private prototyping. Commercial use requires a signed agreement.
 
 ## Python
 
 ```bash
-pip install qenlo
+pip install qenlo==1.0.0
 ```
 
 ```python
@@ -129,7 +95,13 @@ with Collection.memory(dimension=3) as db:
 ## TypeScript
 
 ```bash
-npm install @a3ro.dev/qenlo
+npm install @a3ro.dev/qenlo@1.0.0
+```
+
+You can also install the 1.0 release archive directly from GitHub.
+
+```bash
+npm install https://github.com/a3ro-dev/qenlo/releases/download/sdk-v1.0.0/a3ro.dev-qenlo-1.0.0.tgz
 ```
 
 ```typescript
@@ -141,21 +113,12 @@ const response = db.search([1, 0, 0], { userId: 7n }, 5);
 console.log(response.results[0]?.id);
 ```
 
-## Run the bundled example
-
-From a checkout of the repository:
-
-```bash
-cargo run -p qenlo --example quickstart -- ./demo.qenlo cpu
-```
-
-It adds records, runs a filtered cosine search, deletes a row, closes the collection and verifies state after reopen. Add `--features gpu-wgpu` and pass `gpu` instead of `cpu` to require the GPU path; it fails rather than silently falling back if the adapter cannot run it.
+Both examples return record ID 1. The SDK closes the collection when it leaves scope.
 
 ## Next
 
 - [Core concepts](concepts.md) for filters, exactness and the execution report.
-- [Collection browser](browser.md) to look inside a collection.
-- Per-language details: [Rust](sdks/rust.md), [Python](sdks/python.md), [TypeScript](sdks/typescript.md). Full Rust API reference on [docs.rs](https://docs.rs/qenlo).
+- [Python](sdks/python.md), [TypeScript](sdks/typescript.md), [Go](sdks/go.md), [Kotlin](sdks/kotlin.md) and [Swift](sdks/swift.md) installation guides.
 
 
 ================================================================================
@@ -460,12 +423,12 @@ This page describes Qenlo's current code and evidence. It does not infer competi
 
 | Surface | Binding status | Distribution status |
 | --- | --- | --- |
-| Rust (supported) | native API | crates.io and source archive |
+| Rust (C ABI) | official native library | no public engine source builds |
 | Python (supported) | native ABI, bulk float32 input, optional `TorchIndex` | PyPI wheels for Linux x64, Windows x64, and macOS arm64 |
 | TypeScript (supported) | native ABI | npm package with the same three desktop native targets |
-| Go (source build) | cgo/native ABI | source archive; consumers supply or select the shared native library |
-| Kotlin/JVM (source build) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
-| Swift (source build) | C ABI wrapper | source package plus release XCFramework; the repository root is not a SwiftPM package |
+| Go (binary SDK) | cgo/native ABI | release bundle with shared library |
+| Kotlin/JVM (binary SDK) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
+| Swift (binary SDK) | C ABI wrapper | local package with release XCFramework; the repository root is not a SwiftPM package |
 | Android | bridge/tester source | physical-device and release-package evidence missing |
 | iOS | wrapper/tester source | signing, simulator, and physical-device evidence missing |
 
@@ -503,15 +466,9 @@ Description: Core asynchronous Rust client, options, and usage
 
 `qenlo` is an asynchronous, in-process vector database for Rust. It runs locally in your application without external service dependencies.
 
-## Installation
+## Distribution
 
-Add `qenlo` to `Cargo.toml`:
-
-```toml
-[dependencies]
-qenlo = "0.1.0-beta.2"
-tokio = { version = "1", features = ["full"] }
-```
+Qenlo 1.0.0 is a binary distribution. Rust callers can use the C ABI in the official native release. The native Rust API below is a reference for authorized maintainers only. No public engine compilation is permitted.
 
 ## Basic usage
 
@@ -558,7 +515,7 @@ The Python SDK provides typed bindings for Qenlo using precompiled binary wheels
 ## Installation
 
 ```bash
-pip install "qenlo==0.1.0b2"
+pip install "qenlo==1.0.0"
 ```
 
 ## Quick example
@@ -606,8 +563,14 @@ Native Node.js FFI bindings for Qenlo with TypeScript type definitions and expli
 ## Installation
 
 ```bash
-pnpm add @a3ro.dev/qenlo
-# or npm install @a3ro.dev/qenlo
+pnpm add @a3ro.dev/qenlo@1.0.0
+# or npm install @a3ro.dev/qenlo@1.0.0
+```
+
+You can also install the 1.0 release archive directly from GitHub.
+
+```bash
+npm install https://github.com/a3ro-dev/qenlo/releases/download/sdk-v1.0.0/a3ro.dev-qenlo-1.0.0.tgz
 ```
 
 ## Quick example
@@ -641,15 +604,20 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/go.md
 Description: cgo bindings for Go services and command-line tools
 ================================================================================
 
-# Go SDK (source build)
+# Go SDK
 
 cgo bindings for embedding Qenlo in Go services and command-line tools. The package links against the shared native ABI and requires cgo.
 
 ## Installation
 
+Use the official `qenlo-go.zip` from the [1.0 release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Verify its SHA-256 against the release manifest and extract the archive. In your Go module, point the dependency at the extracted SDK so cgo can link the included native library.
+
 ```bash
-go get github.com/a3ro-dev/qenlo/sdk/go
+go mod edit -replace=github.com/a3ro-dev/qenlo/sdk/go=/absolute/path/to/sdk/go
+go get github.com/a3ro-dev/qenlo/sdk/go@v1.0.0
 ```
+
+Keep the native library available at runtime. On Windows add its directory to PATH. A bare module download contains only the binding.
 
 ## Quick example
 
@@ -699,13 +667,23 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/kotlin.md
 Description: JNA bindings for JVM applications
 ================================================================================
 
-# Kotlin/JVM SDK (source build)
+# Kotlin/JVM SDK
 
 JNA bindings for JVM applications. Android packaging and bridge validation are tracked separately, so this JVM artifact does not provide Android support on its own.
 
-Each release ships a JAR in the GitHub release. Maven Central publication is
-not guaranteed; build from `sdk/kotlin` with `gradle build` when no registry
-artifact is available.
+Use the JAR with bundled native libraries from the [GitHub release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Maven Central publication is pending.
+
+Place the downloaded JAR in `libs/`. The native libraries are bundled, but the JVM dependencies must be added to your Gradle build.
+
+```kotlin
+repositories { mavenCentral() }
+
+dependencies {
+    implementation(files("libs/qenlo-kotlin-1.0.0.jar"))
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+}
+```
 
 ## Quick example
 
@@ -731,14 +709,11 @@ URL: https://a3ro-dev.github.io/qenlo/docs/sdks/swift.md
 Description: Swift bindings over the shared C ABI
 ================================================================================
 
-# Swift SDK (source build)
+# Swift SDK
 
 Swift bindings over the shared C ABI for macOS 13+ and iOS 16+.
 
-The source package lives in `sdk/apple`. The repository root is not currently a
-SwiftPM package, so this release does not claim remote `Package.swift` installation.
-Build the wrapper from source or use the `QenloFFI.xcframework.zip` attached to
-the matching GitHub release.
+Download `QenloSwift.zip` from the [1.0 release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0) and verify it against SHA256SUMS. Extract it and add the QenloSwift folder as a local Swift package. It includes the Swift wrapper and the prebuilt CQenlo XCFramework.
 
 ## Quick example
 
@@ -784,7 +759,7 @@ Writes go the other way: `Collection::commit` validates the batch against `CoreS
 | --- | --- | --- |
 | `qenlo-core` | In-memory store, filters and exact CPU search. No I/O, no async. Builds for every target, including wasm32 and RISC-V. | `src/lib.rs` (store, filters, scan, pool, tests), `src/int8.rs` (int8 block kernels) |
 | `qenlo` | The public `Collection`: durability, backend routing, GPU and HNSW paths, reports. | `src/lib.rs` (Collection, router, reports), `src/storage.rs` (snapshots, WAL, HEAD, MANIFEST, admission), `src/gpu.rs` + `src/gpu_exact.wgsl` (WGPU path), `src/usearch_backend.rs` (HNSW), `src/index_state.rs` (disposable index readiness file) |
-| `qenlo-ffi` | Stable C ABI for the non-Rust SDKs. 31 exported functions; every one that can fail runs inside a `catch_unwind` helper (`ffi_status`, `ffi_pointer`, `json_pointer` and similar), so a Rust panic becomes an error, not an abort. Errors go to a thread-local `LAST_ERROR`, read with `qenlo_last_error`. | `src/lib.rs`, `qenlo.h` |
+| `qenlo-ffi` | Stable C ABI for the non-Rust SDKs. Versioned functions; every one that can fail runs inside a `catch_unwind` helper (`ffi_status`, `ffi_pointer`, `json_pointer` and similar), so a Rust panic becomes an error, not an abort. Errors go to a thread-local `LAST_ERROR`, read with `qenlo_last_error`. | `src/lib.rs`, `qenlo.h` |
 | `qenlo-mobile` | JNI and C bridge that runs the device-lab suite on Android and iOS and returns JSON. | `src/lib.rs` |
 | `qenlo-browser` | Local inspector: axum web UI and a ratatui terminal UI over one collection. | `src/server.rs`, `src/state.rs`, `src/tui/*`, `src/web/*` |
 | `qenlo-bench` | Benchmark CLI: datasets, replay, OTLP telemetry. | `src/main.rs`, `src/dataset.rs`, `src/replay.rs` |
@@ -823,7 +798,7 @@ Beside the chunks: `rows` (per-row metadata), `slot_timestamps` (one i64 per slo
 - `canonical-<gen>.qdb` snapshots, `wal-<gen>.qwal` write-ahead files (generation zero-padded to 20 digits), a `HEAD` naming the current generation, and a `MANIFEST` with the dimension and the base and durable generations. `.qn` is the separate single-file export format (`export_qn`, `import_qn`).
 - A commit stages `wal-*.pending`, fsyncs it, renames it into place, then writes HEAD. A failure before the rename is a plain error and removes the staged file. A failure after it is `CommitUncertain`, because the data may already be durable.
 - Opening reads HEAD, loads the snapshot, replays WALs in order, verifies checksums, and deletes stale `.pending` files. Corruption fails closed; nothing is silently skipped.
-- `MAX_LOAD_BYTES` (512 MiB by default, about 187k rows at 384 dimensions) caps what a collection may load. In-memory and on-disk adds both check it.
+- `MAX_LOAD_BYTES` (512 MiB on Android, iOS and 32-bit targets, 10 GiB elsewhere) caps what a collection may load. In-memory and on-disk adds both check it.
 - Format: [qn-format-v1.md](qn-format-v1.md). Recovery rules: [recovery-policy.md](recovery-policy.md).
 
 **Routing.** `BackendSelection` is `CpuExact`, `Automatic(mode)`, `WgpuRequired(mode)` or `Usearch`. Required backends return an error when they can't run; Automatic falls back to the CPU and reports that it did. Automatic keeps single queries on the CPU at any size, because a batch-1 GPU call lost to the int8 CPU scan at 100k eligible rows on all seven hosts measured ([gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md)). Batches of 8 or more, or a matching `RouterProfile`, go to the GPU.
@@ -892,21 +867,17 @@ CI is described in [ci.md](ci.md). The `research-evidence` job fails if `llms-fu
 | Persistent std-only thread pool | No rayon dependency; at 100k rows on a 12-thread laptop, 15.2 to 6.6 ms | Small queries stay single-threaded by design | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
 | Single queries stay on the CPU in Automatic mode | The int8 CPU scan beat a batch-1 GPU call at 100k rows on all seven hosts | The GPU only helps batches of 8 or more | [gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md) |
 | Tiled GPU top-k selector | 1.86 to 0.41 ms at 30k eligible rows, k=64 | More shader code; a faster "lane-minimum" candidate won 5 and lost 7 of 12 paired cells and was rejected | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md), [implementation status](implementation-status.md) |
-| WAL plus snapshots, fail closed | Committed writes survive crashes; corruption is reported, not hidden | No WAL compaction yet; deleted vectors stay in snapshots until rewritten | [recovery-policy](recovery-policy.md) |
+| WAL plus snapshots, fail closed | Committed writes survive crashes; corruption is reported, not hidden | Automatic flush at 64 files or 64 MiB can add commit latency. Only compact() reclaims deleted rows and frees IDs | [recovery-policy](recovery-policy.md) |
 | One C ABI for every SDK | One native library to build and test | Each SDK must copy the error before freeing; ABI error codes are not versioned yet | `qenlo-ffi` |
 
-## Open decisions before 1.0
+## Open design questions
 
 These are design questions, not bugs. Each needs a choice from the maintainer.
 
-- WAL compaction, and whether snapshots should keep deleted vectors.
 - Versioned ABI error codes.
-- How the Go module ships its native libraries; a Swift binary target and running `swift test` in CI.
-- Whether 512 MiB is the right default for `MAX_LOAD_BYTES`.
 - The `MAX_K` limit of 64, the GPU device budget, and GPU async behaviour.
 - `export_qn` uses hard links, which FAT file systems do not support.
 - CPU `prepare` fsyncs while holding the write lock.
-- The crates and the Python and TypeScript packages are at 0.1.0-beta.2, but the desktop app and Android app manifests say 0.1.0; bump all of them together at release.
 
 
 ================================================================================
@@ -923,9 +894,9 @@ drives the storage protocol, locks, and error behavior.
 
 ## Ownership and format
 
-`CoreStore` owns normalized vectors, public IDs, metadata, permanent row slots,
+`CoreStore` owns normalized vectors, public IDs, metadata, row slots,
 tombstones, and mutation generations. User and timestamp indexes are rebuilt from
-those rows. Deleted IDs cannot be reused. Generation increments per successful
+those rows. Compaction removes tombstones, releases deleted IDs and reassigns row slots. Generation increments per successful
 mutation, not per batch.
 
 `Collection` wraps state in a read/write lock. It owns the backend, preparation
@@ -990,7 +961,7 @@ sudden-power-loss durability is not claimed. CRC32 is not authentication.
 
 ## Memory and write costs
 
-The default `StorageOptions::max_load_bytes` is 512 MiB. Both read and durable
+The default `StorageOptions::max_load_bytes` is 512 MiB on Android, iOS and 32-bit targets and 10 GiB elsewhere. Both read and durable
 write admission check snapshot size and the estimate
 `rows * (32 + 32 * ceil(dimension / 8) + 2 * 16 * ceil(dimension / 16) + 20 + 512)`
 with checked arithmetic. Each vector is held once, in a single 32-byte-aligned buffer
@@ -1134,7 +1105,7 @@ Each row is `32 + dimension * 4` bytes:
 
 | Relative offset | Size | Field |
 | ---: | ---: | --- |
-| 0 | 8 | Public ID (`u64`, unique and never reused) |
+| 0 | 8 | Public ID (`u64`, unique within the snapshot) |
 | 8 | 8 | User ID (`u64`) |
 | 16 | 8 | Timestamp (`i64`) |
 | 24 | 1 | Live flag (`0` or `1`) |
@@ -1156,7 +1127,7 @@ The exact file length is:
   complete pending file passes normal shape, record, and checksum validation. The
   recovery is reported in collection statistics. Invalid pending files are preserved.
 - Import validates the complete file before returning a mutable in-memory collection.
-- Tombstones and generation are retained, so ID non-reuse and deterministic ordering survive transfer.
+- Export preserves the generation and existing tombstones. Compaction releases deleted IDs for reuse, so a later export may omit those tombstones.
 - Derived CPU and GPU indexes, telemetry, locks, and embedding models are not serialized.
   They represent local, replaceable state and rebuild after import.
 
@@ -1220,12 +1191,30 @@ Description: Storage, SDK, ABI, and prerelease change guarantees
 
 # Compatibility policy
 
-Qenlo is pre-1.0. Application APIs may change between pre-1.0 releases, but a
-release does not silently reinterpret durable data or native calls.
+## Upgrading to 1.0
+
+Before upgrading, stop writers, close the collection and back up the entire
+collection directory. Test the upgrade on a copy. Keep a replayable record of
+subsequent writes if you may need to roll back. Restoring the backup alone
+loses those writes.
+
+The default load budget rose from 512 MiB to 10 GiB on 64-bit desktop and
+server targets. Android, iOS and 32-bit targets retain 512 MiB. An older SDK
+can refuse to open a collection that exceeds its budget, even when it
+recognizes the format. The GPU budget cannot raise this limit. Keep the 1.0
+reader available and verify that the target SDK opens a copy before switching.
+
+## Record identity
+
+A delete reserves the ID until explicit compaction removes the tombstone.
+Automatic flushes preserve tombstones. After compaction, a new record may use
+the same ID. A queued delete targets the current record by ID alone, even if
+its user changed. Allocate fresh IDs when delayed operations are possible,
+or drain pending work across all writers before reassigning an ID.
 
 ## Portable and durable data
 
-- Portable `.qn` format v1 remains readable for the rest of the 0.x series.
+- Portable `.qn` format v1 remains readable in Qenlo 1.0.
 - Writers continue to emit v1 until a replacement has a documented migration
   path and compatibility fixtures in CI.
 - Unknown snapshot or WAL versions fail closed with the found and supported
@@ -1235,21 +1224,13 @@ release does not silently reinterpret durable data or native calls.
 
 ## SDK and native ABI
 
-Rust, Python, and TypeScript are the supported SDKs. Go, Kotlin/JVM, and Swift
-build from source: they are tested in the repository, but their packaging and
-platform coverage are not release gates.
+Qenlo 1.0 distributes Python, TypeScript, Go, Kotlin/JVM and Swift SDKs
+with native binaries. Rust clients can use the C ABI.
 
 All non-Rust SDK packages in one release must use the native library built from
 the same tag. Mixing native libraries and wrappers from different prereleases is
 unsupported. Breaking C ABI changes require coordinated SDK version bumps and
 conformance tests in the same release.
-
-## Deprecation
-
-Before 1.0, source-breaking API changes may occur without a full stable-release
-deprecation cycle. When practical, Qenlo documents the replacement in the
-changelog for at least one prerelease. Storage compatibility follows the
-stronger policy above.
 
 
 ================================================================================
@@ -2230,7 +2211,7 @@ are evidence for one Intel Arc adapter and do not close the 1M × 768 gate.
   buffers rebuild after restart. No persisted graph cache is claimed.
 - Interrupted initial creation may require manual handling of confirmed staging
   files. Preserve evidence before cleanup; never guess at a committed outcome.
-- The repository and package metadata use Apache-2.0; SDK documentation points
+- The repository and package metadata use the Qenlo proprietary license; SDK documentation points
   to the root `LICENSE` file.
 
 ## Implementation commits
@@ -2268,7 +2249,7 @@ Description: Engineering roadmap status and hardware gates
 
 # Implementation status
 
-Current release: `0.1.0-beta.2`. This ledger separates implemented code from research directions and distribution prerequisites. "Built" means source and automated packaging exist; "physically validated" means the test ran on hardware available during implementation.
+Target version 1.0.0. This ledger separates implemented code from research directions and distribution prerequisites. "Built" means source and automated packaging exist; "physically validated" means the test ran on hardware available during implementation.
 
 | Milestone | Status | Evidence or remaining gate |
 |---|---|---|
@@ -2479,9 +2460,9 @@ Qenlo uses seven GitHub Actions workflows. A passing build does not mean package
 | Workflow | Trigger | Purpose | Publishes externally |
 | --- | --- | --- | --- |
 | `portable correctness` | Every push and pull request | Lints and tests the Rust workspace on Linux x86-64, Linux ARM64, macOS ARM64 and Windows x86-64; reruns core tests with AVX-512 off, at the production chunk size and on 32-bit ARMv7 under qemu; builds the C ABI with the Android NDK (arm64-v8a, armeabi-v7a, x86_64) and Xcode (iOS device and simulator); lints for i686, RISC-V and wasm32 (core only); checks Windows ARM64 and research evidence | No |
-| `SDK conformance` | SDK, FFI, core, lockfile, or workflow changes; manual dispatch | Tests the native ABI and the Python, TypeScript, Go and Kotlin SDKs on Linux, then the Python and TypeScript suites on Linux ARM64, macOS and Windows. The Swift package is not run in CI | No |
+| `SDK conformance` | SDK, FFI, core, lockfile, or workflow changes; manual dispatch | Tests the native ABI and the Python, TypeScript, Go and Kotlin SDKs on Linux, then the Python and TypeScript suites on Linux ARM64, macOS and Windows. Swift tests run on macOS and again against the packaged XCFramework | No |
 | `SDK release artifacts` | `sdk-v*` tag or manual dispatch | Builds the native library and a smoke-tested wheel for Linux x86-64 and ARM64 (glibc 2.28, via cargo-zigbuild), macOS ARM64 and x86-64, and Windows x86-64 and ARM64; packs npm, Go, Kotlin and the XCFramework with every platform; writes checksums | GitHub Release only on a tag |
-| `Publish SDKs` | Manual dispatch with an existing SDK tag | Verifies version alignment, then publishes independent registry jobs | crates.io, PyPI, npm; Maven only when credentials exist |
+| `Publish SDKs` | Manual dispatch with an existing SDK tag | Verifies version alignment, then publishes independent registry jobs | PyPI, npm; Maven only when credentials exist |
 | `browser & desktop ci/cd` | Browser-related changes, `v*` tags, or manual dispatch | Tests the browser and builds CLI browser binaries and Tauri compilation checks | No release job currently exists |
 | `device lab packages` | `lab-v*` tag or manual dispatch | Builds desktop, Android, Apple, and telemetry lab packages | GitHub Release only on a lab tag |
 | `Deploy Static Landing to GitHub Pages` | Landing, docs, or asset changes on `main`; manual dispatch | Deploys the static repository site | GitHub Pages |
@@ -2494,22 +2475,22 @@ Qenlo uses seven GitHub Actions workflows. A passing build does not mean package
 4. Manually dispatch `Publish SDKs` with that exact tag.
 5. Check each registry independently. A passing workflow can still contain deliberate skips, such as Maven Central when credentials are absent.
 
-The publication workflow runs separately because published package versions cannot be replaced or deleted. Re-running it is only partly idempotent: PyPI uses `skip-existing`, while `cargo publish` and `npm publish` fail on a version that already exists. Maven Central is skipped with a visible warning when its credentials are absent; when they exist, the job fails unless every platform's native library is in the GitHub Release.
+The publication workflow runs separately because published package versions cannot be replaced or deleted. Re-running it is only partly idempotent: PyPI uses `skip-existing`, while `npm publish` fails on a version that already exists. Maven Central is skipped with a visible warning when its credentials are absent; when they exist, the job fails unless every platform's native library is in the GitHub Release.
 
 ## Platform support
 
 | Platform | Built | Tested in CI | Shipped |
 | --- | --- | --- | --- |
-| Linux x86-64 (glibc 2.28+) | yes | yes | crate, wheel, npm, Go, JAR |
-| Linux ARM64 (glibc 2.28+) | yes | yes, on a real ARM runner | crate, wheel, npm, Go, JAR |
-| macOS ARM64 | yes | yes | crate, wheel, npm, Go, JAR, XCFramework |
-| macOS x86-64 | yes | release smoke test only | crate, wheel, npm, Go, JAR, XCFramework |
-| Windows x86-64 | yes | yes | crate, wheel, npm, Go, JAR |
-| Windows ARM64 | yes | release smoke test only | crate, wheel, npm, Go, JAR |
-| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | crate only; the device-lab APK is separate |
+| Linux x86-64 (glibc 2.28+) | yes | yes | wheel, npm, Go, JAR |
+| Linux ARM64 (glibc 2.28+) | yes | yes, on a real ARM runner | wheel, npm, Go, JAR |
+| macOS ARM64 | yes | yes | wheel, npm, Go, JAR, XCFramework |
+| macOS x86-64 | yes | release smoke test only | wheel, npm, Go, JAR, XCFramework |
+| Windows x86-64 | yes | yes | wheel, npm, Go, JAR |
+| Windows ARM64 | yes | release smoke test only | wheel, npm, Go, JAR |
+| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | no 1.0 SDK artifact; the device-lab APK is separate |
 | iOS device and simulator | yes (Xcode) | no device in CI | XCFramework |
-| i686, RISC-V 64 | lint only | no | crate only |
-| WebAssembly (wasm32) | `qenlo-core` only | no | `qenlo-core` crate; the durable `qenlo` crate needs a filesystem and blocking locks |
+| i686, RISC-V 64 | lint only | no | no 1.0 SDK artifact |
+| WebAssembly (wasm32) | `qenlo-core` only | no | no 1.0 SDK artifact |
 
 Speed has only been measured on x86-64 (see the results docs). On every platform, results match that machine's FP64-accumulated reference distance. The kernels add in different orders, so two rows tied to the last bit can come back in either order on different CPUs.
 
@@ -2553,10 +2534,9 @@ Automated release workflows publish Qenlo builds across public package registrie
 4. Run the publication workflow to push pre-built packages to their destination registries:
    - PyPI receives precompiled binary wheels (`manylinux`, `macosx`, `win_amd64`).
    - npm receives `@a3ro.dev/qenlo` with bundled native shared objects.
-   - crates.io receives the `qenlo` and `qenlo-core` crates.
 
-Rust, Python, and TypeScript are supported release surfaces. Publication is not
-complete until the workflow resolves the exact new versions from crates.io,
-PyPI, and npm. Go, Kotlin/JVM, and Swift ship as source and release artifacts; Maven Central
-credentials or propagation do not block the supported release.
+Verify the exact versions on PyPI and npm before announcing availability.
+Go, Kotlin/JVM and Swift ship with native libraries on GitHub Releases. Maven Central
+requires separate signing and publishing credentials. The engine crates are private
+to the build and are not published to crates.io.
 

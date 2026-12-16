@@ -33,22 +33,6 @@ jobs:
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
-  crates:
-    needs: verify
-    runs-on: ubuntu-24.04
-    environment: package-registries
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: "${{ needs.verify.outputs.tag }}" }
-      - run: rustup toolchain install 1.98.0 --profile minimal --no-self-update
-      - name: Publish Rust crates in dependency order
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          cargo publish --locked -p qenlo-core
-          sleep 30
-          cargo publish --locked -p qenlo
-
   pypi:
     needs: verify
     runs-on: ubuntu-24.04
@@ -139,13 +123,14 @@ jobs:
             echo "::warning::Maven Central not published: credentials are not configured"
             exit 0
           fi
+          install -Dm644 ../../LICENSE src/main/resources/META-INF/LICENSE
           gradle --no-daemon publishAllPublicationsToMavenCentralRepository
 
   verify-supported-registries:
-    needs: [verify, crates, pypi, npm]
+    needs: [verify, pypi, npm]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require Rust, Python, and npm packages to resolve
+      - name: Require Python, and npm packages to resolve
         env:
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
         run: |
@@ -155,8 +140,6 @@ jobs:
           version = os.environ["RELEASE_TAG"].removeprefix("sdk-v")
           python_version = version.replace("-alpha.", "a").replace("-beta.", "b").replace("-rc.", "rc")
           urls = {
-              "crates.io/qenlo": f"https://crates.io/api/v1/crates/qenlo/{version}",
-              "crates.io/qenlo-core": f"https://crates.io/api/v1/crates/qenlo-core/{version}",
               "PyPI/qenlo": f"https://pypi.org/pypi/qenlo/{python_version}/json",
               "npm/@a3ro.dev/qenlo": "https://registry.npmjs.org/" + urllib.parse.quote("@a3ro.dev/qenlo", safe="") + "/" + version,
           }

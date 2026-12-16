@@ -3,7 +3,7 @@ name = "qenlo-bench"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license-file.workspace = true
 publish = false
 description = "Independent correctness oracle and benchmark reporting support for Qenlo"
 

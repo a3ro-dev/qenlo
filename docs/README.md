@@ -2,17 +2,16 @@
 
 Qenlo is an embedded vector store. It runs inside your application, keeps its records in one durable file, applies your metadata filters *before* ranking, and returns exact nearest neighbours. There is no server to run and no network access.
 
-The current release is `0.1.0-beta.2`. The storage format and API have not changed since 0.1.0-alpha.11. Performance numbers on this site are tied to the hardware they were measured on.
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE). Performance numbers on this site are tied to the hardware they were measured on.
 
 ## Install
 
 | Language | Command |
 | --- | --- |
-| Rust | `cargo add qenlo` |
-| Python | `pip install qenlo` |
-| TypeScript | `npm install @a3ro.dev/qenlo` |
+| Python | `pip install qenlo==1.0.0` |
+| TypeScript | `npm install @a3ro.dev/qenlo@1.0.0` |
 
-Go, Kotlin and Swift bindings build from source. See [SDKs](sdks/rust.md).
+Download the [1.0 binaries and SHA256SUMS](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0) for [Go](sdks/go.md), [Kotlin/JVM](sdks/kotlin.md), [Swift](sdks/swift.md) and [native C ABI clients](sdks/rust.md).
 
 ## Benchmark
 
@@ -27,7 +26,7 @@ Qenlo is the core database, and these docs cover only Qenlo. [qenlo-memory](http
 ## Where to go
 
 <div class="card-grid">
-<a href="#/quickstart"><strong>Quickstart</strong><span>Create a collection, filter, search, reopen it.</span></a>
+<a href="#/quickstart"><strong>Quickstart</strong><span>Add records and run a filtered search.</span></a>
 <a href="#/concepts"><strong>Core concepts</strong><span>Records, filters, exact search and the execution report.</span></a>
 <a href="#/browser"><strong>Collection browser</strong><span>Inspect a collection from the terminal, web or desktop.</span></a>
 <a href="#/use-cases"><strong>Use cases</strong><span>Where Qenlo fits, and where it does not.</span></a>

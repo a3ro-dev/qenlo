@@ -10,9 +10,8 @@ Automated release workflows publish Qenlo builds across public package registrie
 4. Run the publication workflow to push pre-built packages to their destination registries:
    - PyPI receives precompiled binary wheels (`manylinux`, `macosx`, `win_amd64`).
    - npm receives `@a3ro.dev/qenlo` with bundled native shared objects.
-   - crates.io receives the `qenlo` and `qenlo-core` crates.
 
-Rust, Python, and TypeScript are supported release surfaces. Publication is not
-complete until the workflow resolves the exact new versions from crates.io,
-PyPI, and npm. Go, Kotlin/JVM, and Swift ship as source and release artifacts; Maven Central
-credentials or propagation do not block the supported release.
+Verify the exact versions on PyPI and npm before announcing availability.
+Go, Kotlin/JVM and Swift ship with native libraries on GitHub Releases. Maven Central
+requires separate signing and publishing credentials. The engine crates are private
+to the build and are not published to crates.io.

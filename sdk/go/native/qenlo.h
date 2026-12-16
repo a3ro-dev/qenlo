@@ -15,6 +15,10 @@
 extern "C" {
 #endif
 
+/* C ABI version. It changes only when an existing function changes incompatibly; SDKs refuse
+   a library whose qenlo_abi_version() differs from the value they were built for. */
+#define QENLO_ABI_VERSION 1
+
 typedef struct QenloCollection QenloCollection;
 typedef struct QenloSnapshot QenloSnapshot;
 typedef struct QenloSearchResults QenloSearchResults;
@@ -36,7 +40,7 @@ QENLO_API QenloCollection *qenlo_collection_new_configured(
     size_t dimension, uint32_t backend, uint32_t gpu_filter_mode,
     uint64_t gpu_allocation_budget_bytes);
 /* Like qenlo_collection_new_configured, with a canonical-memory admission budget in bytes
-   (0 keeps the 512 MiB default). */
+   (0 keeps the default: 10 GiB, or 512 MiB on Android, iOS and 32-bit targets). */
 QENLO_API QenloCollection *qenlo_collection_new_with_budget(
     size_t dimension, uint32_t backend, uint32_t gpu_filter_mode,
     uint64_t gpu_allocation_budget_bytes, uint64_t max_load_bytes);
@@ -91,11 +95,17 @@ QENLO_API int32_t qenlo_collection_generation(QenloCollection *collection,
 QENLO_API char *qenlo_stats(QenloCollection *collection);
 QENLO_API int32_t qenlo_export_qn(QenloCollection *collection, const char *path);
 QENLO_API int32_t qenlo_flush(QenloCollection *collection);
+/* Free deleted rows in memory and allow ID reuse. The previous snapshot can retain
+   deleted rows on disk until a later snapshot replaces it. */
+QENLO_API int32_t qenlo_compact(QenloCollection *collection);
 QENLO_API int32_t qenlo_close(QenloCollection *collection);
 /* After free, qenlo_last_error() reports a close/flush failure, or is empty on success. */
 QENLO_API void qenlo_collection_free(QenloCollection *collection);
 QENLO_API char *qenlo_last_error(void);
 QENLO_API void qenlo_string_free(char *value);
+QENLO_API uint32_t qenlo_abi_version(void);
+/* Library version such as "1.0.0"; a static string, do not free. */
+QENLO_API const char *qenlo_version(void);
 
 #ifdef __cplusplus
 }

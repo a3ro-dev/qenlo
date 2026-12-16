@@ -61,3 +61,6 @@ sdk/typescript/dist/
 
 # Local npm pack output
 sdk/typescript/.pack-check/
+
+# Native SDK staging directories
+/sdk/go/native/*/

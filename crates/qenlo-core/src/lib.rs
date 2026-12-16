@@ -645,6 +645,33 @@ impl CoreStore {
         (0..self.rows.len() as u32).map(|slot| (slot, self.view(slot)))
     }
 
+    /// A copy that holds only live rows, one generation later.
+    ///
+    /// Deleted rows keep their slot, vector and ID until this runs, so their IDs cannot be added
+    /// again before it. Slots change, so anything keyed by slot must be rebuilt from the copy.
+    /// It is built next to `self`, so the peak is the live rows twice.
+    pub fn compacted(&self) -> Result<Self, Error> {
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(Error::GenerationExhausted)?;
+        Self::restore_iter(
+            self.dimension,
+            generation,
+            self.records()
+                .filter(|(_, record)| record.is_live())
+                .map(|(_, record)| {
+                    Ok::<_, Error>(RestoredRecord {
+                        id: record.id(),
+                        user_id: record.user_id(),
+                        timestamp: record.timestamp(),
+                        vector: record.vector().to_vec(),
+                        live: true,
+                    })
+                }),
+        )
+    }
+
     pub fn add(
         &mut self,
         id: u64,
@@ -2582,6 +2609,40 @@ mod tests {
         assert_eq!(store.delete(10), Err(Error::AlreadyDeleted(10)));
         assert_eq!(store.add(10, 7, 1, [1.0, 0.0]), Err(Error::DuplicateId(10)));
         assert_eq!(store.add(40, 7, 1, [1.0, 0.0]).unwrap(), 3);
+    }
+
+    #[test]
+    fn compaction_drops_deleted_rows_and_frees_their_ids() {
+        let mut store = store();
+        store.delete(10).unwrap();
+        let before = store.search([1.0, 0.0], &Predicate::ALL, 10).unwrap();
+        let compacted = store.compacted().unwrap();
+        assert_eq!(compacted.generation(), store.generation() + 1);
+        assert_eq!((compacted.len(), compacted.live_len()), (2, 2));
+        assert!(compacted.get(10).is_none());
+        let after = compacted.search([1.0, 0.0], &Predicate::ALL, 10).unwrap();
+        assert_eq!(
+            after
+                .hits
+                .iter()
+                .map(|hit| (hit.id, hit.distance))
+                .collect::<Vec<_>>(),
+            before
+                .hits
+                .iter()
+                .map(|hit| (hit.id, hit.distance))
+                .collect::<Vec<_>>()
+        );
+        for (_, record) in store.records().filter(|(_, record)| record.is_live()) {
+            let copy = compacted.get(record.id()).unwrap();
+            assert_eq!(
+                (copy.user_id(), copy.timestamp(), copy.vector()),
+                (record.user_id(), record.timestamp(), record.vector())
+            );
+        }
+        let mut compacted = compacted;
+        compacted.add(10, 7, 1, [1.0, 0.0]).unwrap();
+        assert_eq!(compacted.live_len(), 3);
     }
 
     #[test]

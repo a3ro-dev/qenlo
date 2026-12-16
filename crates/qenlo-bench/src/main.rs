@@ -943,6 +943,9 @@ async fn run_cell(
         },
         qenlo::StorageOptions {
             max_load_bytes: vector_budget,
+            // Off so commit timings stay comparable with runs from before the automatic flush.
+            auto_flush_wal_files: 0,
+            auto_flush_wal_bytes: 0,
         },
     )
     .await?;

@@ -5,9 +5,9 @@ drives the storage protocol, locks, and error behavior.
 
 ## Ownership and format
 
-`CoreStore` owns normalized vectors, public IDs, metadata, permanent row slots,
+`CoreStore` owns normalized vectors, public IDs, metadata, row slots,
 tombstones, and mutation generations. User and timestamp indexes are rebuilt from
-those rows. Deleted IDs cannot be reused. Generation increments per successful
+those rows. Compaction removes tombstones, releases deleted IDs and reassigns row slots. Generation increments per successful
 mutation, not per batch.
 
 `Collection` wraps state in a read/write lock. It owns the backend, preparation
@@ -72,7 +72,7 @@ sudden-power-loss durability is not claimed. CRC32 is not authentication.
 
 ## Memory and write costs
 
-The default `StorageOptions::max_load_bytes` is 512 MiB. Both read and durable
+The default `StorageOptions::max_load_bytes` is 512 MiB on Android, iOS and 32-bit targets and 10 GiB elsewhere. Both read and durable
 write admission check snapshot size and the estimate
 `rows * (32 + 32 * ceil(dimension / 8) + 2 * 16 * ceil(dimension / 16) + 20 + 512)`
 with checked arithmetic. Each vector is held once, in a single 32-byte-aligned buffer

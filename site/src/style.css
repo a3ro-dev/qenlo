@@ -147,7 +147,7 @@ sup { font-size: 10px; color: var(--orange); }
 .band-copy .btn.ghost { background: #15171a; }
 
 .start-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 10px 0 34px; }
-.start-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+.start-card { min-width: 0; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
 .start-card h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 400; }
 .start-card code { font-family: var(--mono); font-size: 14.5px; }
 

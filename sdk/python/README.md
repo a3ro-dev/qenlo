@@ -1,3 +1,5 @@
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).
+
 # Qenlo Python SDK
 
 Type-safe Python bindings for **Qenlo** — the embedded, durable vector database written in Rust.
@@ -9,7 +11,7 @@ returns an execution report with routing and resource measurements.
 ## Installation
 
 ```bash
-pip install "qenlo==0.1.0b2"
+pip install "qenlo==1.0.0"
 ```
 
 Pre-built binary wheels bundle the native Rust engine for:
@@ -74,8 +76,7 @@ with Collection.open(path, dimension=128) as db:
 ```
 
 Every durable `add`, `delete`, or batch call commits one WAL file, and `open` replays the WAL files newer than
-the last snapshot. Call `flush()` now and then (for example every few hundred writes) to fold them into a
-snapshot. `close()` does not snapshot, so it stays cheap.
+the last snapshot. By default the engine flushes after 64 files or 64 MiB. Call `compact()` to reclaim deleted rows and reuse their IDs. `close()` does not snapshot, so it stays cheap.
 
 ---
 
@@ -124,7 +125,7 @@ Install the optional dependency only in desktop applications that already need
 PyTorch:
 
 ```bash
-pip install 'qenlo[torch]==0.1.0b2'
+pip install 'qenlo[torch]==1.0.0'
 ```
 
 `TorchIndex` is an exhaustive, resident FP32 matrix index. It is derived from a
@@ -211,7 +212,3 @@ network request. Applications may export `ExecutionReport` values through their
 own telemetry system.
 
 ---
-
-## License
-
-Licensed under **Apache-2.0**.

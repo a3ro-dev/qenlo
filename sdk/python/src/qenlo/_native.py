@@ -32,6 +32,15 @@ def _library_path() -> Path:
 
 
 LIB: Final = ctypes.CDLL(str(_library_path()))
+try:
+    LIB.qenlo_abi_version.argtypes = []
+    LIB.qenlo_abi_version.restype = ctypes.c_uint32
+except AttributeError as exc:
+    raise RuntimeError("Qenlo library predates ABI 1. Install the matching native library.") from exc
+_abi = LIB.qenlo_abi_version()
+if _abi != 1:
+    raise RuntimeError(f"Incompatible Qenlo ABI {_abi}, expected 1")
+
 Handle = ctypes.c_void_p
 Snapshot = ctypes.c_void_p
 SearchResults = ctypes.c_void_p
@@ -172,7 +181,9 @@ LIB.qenlo_stats.restype = ctypes.c_void_p
 LIB.qenlo_export_qn.argtypes = [Handle, ctypes.c_char_p]
 LIB.qenlo_export_qn.restype = ctypes.c_int32
 LIB.qenlo_flush.argtypes = [Handle]
+LIB.qenlo_compact.argtypes = [Handle]
 LIB.qenlo_flush.restype = ctypes.c_int32
+LIB.qenlo_compact.restype = ctypes.c_int32
 LIB.qenlo_close.argtypes = [Handle]
 LIB.qenlo_close.restype = ctypes.c_int32
 LIB.qenlo_collection_free.argtypes = [Handle]

@@ -1,11 +1,29 @@
 # Compatibility policy
 
-Qenlo is pre-1.0. Application APIs may change between pre-1.0 releases, but a
-release does not silently reinterpret durable data or native calls.
+## Upgrading to 1.0
+
+Before upgrading, stop writers, close the collection and back up the entire
+collection directory. Test the upgrade on a copy. Keep a replayable record of
+subsequent writes if you may need to roll back. Restoring the backup alone
+loses those writes.
+
+The default load budget rose from 512 MiB to 10 GiB on 64-bit desktop and
+server targets. Android, iOS and 32-bit targets retain 512 MiB. An older SDK
+can refuse to open a collection that exceeds its budget, even when it
+recognizes the format. The GPU budget cannot raise this limit. Keep the 1.0
+reader available and verify that the target SDK opens a copy before switching.
+
+## Record identity
+
+A delete reserves the ID until explicit compaction removes the tombstone.
+Automatic flushes preserve tombstones. After compaction, a new record may use
+the same ID. A queued delete targets the current record by ID alone, even if
+its user changed. Allocate fresh IDs when delayed operations are possible,
+or drain pending work across all writers before reassigning an ID.
 
 ## Portable and durable data
 
-- Portable `.qn` format v1 remains readable for the rest of the 0.x series.
+- Portable `.qn` format v1 remains readable in Qenlo 1.0.
 - Writers continue to emit v1 until a replacement has a documented migration
   path and compatibility fixtures in CI.
 - Unknown snapshot or WAL versions fail closed with the found and supported
@@ -15,18 +33,10 @@ release does not silently reinterpret durable data or native calls.
 
 ## SDK and native ABI
 
-Rust, Python, and TypeScript are the supported SDKs. Go, Kotlin/JVM, and Swift
-build from source: they are tested in the repository, but their packaging and
-platform coverage are not release gates.
+Qenlo 1.0 distributes Python, TypeScript, Go, Kotlin/JVM and Swift SDKs
+with native binaries. Rust clients can use the C ABI.
 
 All non-Rust SDK packages in one release must use the native library built from
 the same tag. Mixing native libraries and wrappers from different prereleases is
 unsupported. Breaking C ABI changes require coordinated SDK version bumps and
 conformance tests in the same release.
-
-## Deprecation
-
-Before 1.0, source-breaking API changes may occur without a full stable-release
-deprecation cycle. When practical, Qenlo documents the replacement in the
-changelog for at least one prerelease. Storage compatibility follows the
-stronger policy above.

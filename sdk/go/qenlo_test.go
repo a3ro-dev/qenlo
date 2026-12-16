@@ -36,7 +36,7 @@ func TestTypedFilterOrderingAndExecutionReport(t *testing.T) {
 	}
 }
 
-func TestAtomicBatchAndNonReusableIDs(t *testing.T) {
+func TestAtomicBatchAndIDReuseAfterCompaction(t *testing.T) {
 	db, _ := New(3)
 	defer db.Close()
 	rows := fixture()
@@ -54,7 +54,13 @@ func TestAtomicBatchAndNonReusableIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Add(rows[0]); err == nil {
-		t.Fatal("deleted ID was reused")
+		t.Fatal("deleted ID was reused before compaction")
+	}
+	if err := db.Compact(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Add(rows[0]); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -70,6 +76,9 @@ func TestDurableReopen(t *testing.T) {
 	if err := db.DeleteBatch([]uint64{2, 4}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Compact(); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +91,7 @@ func TestDurableReopen(t *testing.T) {
 	}
 	defer db.Close()
 	stats, _ := db.Stats()
-	if stats.LiveRows != 2 {
+	if stats.Rows != 2 || stats.LiveRows != 2 {
 		t.Fatalf("unexpected stats: %#v", stats)
 	}
 }

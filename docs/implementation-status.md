@@ -1,6 +1,6 @@
 # Implementation status
 
-Current release: `0.1.0-beta.2`. This ledger separates implemented code from research directions and distribution prerequisites. "Built" means source and automated packaging exist; "physically validated" means the test ran on hardware available during implementation.
+Target version 1.0.0. This ledger separates implemented code from research directions and distribution prerequisites. "Built" means source and automated packaging exist; "physically validated" means the test ran on hardware available during implementation.
 
 | Milestone | Status | Evidence or remaining gate |
 |---|---|---|

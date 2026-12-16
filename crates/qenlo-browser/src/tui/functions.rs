@@ -15,7 +15,7 @@ pub struct FunctionDoc {
     pub example: &'static str,
 }
 
-pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
+pub const FUNCTION_CATALOG: [FunctionDoc; 35] = [
     // --- Open & create ---
     FunctionDoc {
         name: "new",
@@ -29,7 +29,7 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
         group: "Open & create",
         signature: "async fn new_with_options(config: CollectionConfig, options: StorageOptions) -> Result<Self, Error>",
         summary: "Construct an in-memory collection with an explicit canonical-memory admission budget.",
-        example: "let db = Collection::new_with_options(CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 64 << 20 }).await?;",
+        example: "let db = Collection::new_with_options(CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 64 << 20, ..Default::default() }).await?;",
     },
     FunctionDoc {
         name: "create",
@@ -57,21 +57,21 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
         group: "Open & create",
         signature: "async fn create_with_options(path: impl AsRef<Path>, config: CollectionConfig, options: StorageOptions) -> Result<Self, Error>",
         summary: "Create with an explicit canonical-memory admission budget.",
-        example: "let db = Collection::create_with_options(\"vectors.qenlo\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 1 << 30 }).await?;",
+        example: "let db = Collection::create_with_options(\"vectors.qenlo\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 1 << 30, ..Default::default() }).await?;",
     },
     FunctionDoc {
         name: "open_with_options",
         group: "Open & create",
         signature: "async fn open_with_options(path: impl AsRef<Path>, config: CollectionConfig, options: StorageOptions) -> Result<Self, Error>",
-        summary: "Open with an explicit budget, for collections above the 512 MiB default.",
-        example: "let db = Collection::open_with_options(\"vectors.qenlo\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 2 << 30 }).await?;",
+        summary: "Open with an explicit budget, for collections above the default (10 GiB, 512 MiB on phones).",
+        example: "let db = Collection::open_with_options(\"vectors.qenlo\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 2 << 30, ..Default::default() }).await?;",
     },
     FunctionDoc {
         name: "import_qn_with_options",
         group: "Open & create",
         signature: "async fn import_qn_with_options(path: impl AsRef<Path>, config: CollectionConfig, options: StorageOptions) -> Result<Self, Error>",
         summary: "Import a portable `.qn` file with an explicit canonical-memory admission budget.",
-        example: "let db = Collection::import_qn_with_options(\"backup.qn\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 1 << 30 }).await?;",
+        example: "let db = Collection::import_qn_with_options(\"backup.qn\", CollectionConfig::cpu_exact(128), StorageOptions { max_load_bytes: 1 << 30, ..Default::default() }).await?;",
     },
     // --- Write ---
     FunctionDoc {
@@ -85,7 +85,7 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
         name: "delete",
         group: "Write",
         signature: "fn delete(&self, id: u64) -> Result<(), Error>",
-        summary: "Delete one row immediately and durably; IDs are never reused.",
+        summary: "Delete one row immediately and durably; compaction releases its ID.",
         example: "db.delete(1)?;",
     },
     FunctionDoc {
@@ -239,6 +239,13 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
         example: "db.set_ann_search_expansion(128)?;",
     },
     // --- Persistence & lifecycle ---
+    FunctionDoc {
+        name: "compact",
+        group: "Persistence & lifecycle",
+        signature: "fn compact(&self) -> Result<(), Error>",
+        summary: "Reclaim deleted rows and release their IDs for reuse.",
+        example: "db.compact()?;",
+    },
     FunctionDoc {
         name: "flush",
         group: "Persistence & lifecycle",

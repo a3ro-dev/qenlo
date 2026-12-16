@@ -38,8 +38,8 @@ class QenloTest {
 
     @Test fun `durable reopen`(@TempDir root: Path) {
         val path = root.resolve("vectors.qenlo")
-        QenloCollection.create(path, 3).use { db -> db.addBatch(fixture()); db.deleteBatch(listOf(2u, 4u)); db.flush() }
-        QenloCollection.open(path, 3).use { db -> assertEquals(2, db.stats().liveRows) }
+        QenloCollection.create(path, 3).use { db -> db.addBatch(fixture()); db.deleteBatch(listOf(2u, 4u)); db.flush(); db.compact() }
+        QenloCollection.open(path, 3).use { db -> assertEquals(2, db.stats().rows); assertEquals(2, db.stats().liveRows) }
     }
 
     @Test fun `portable qn round trip`(@TempDir root: Path) {

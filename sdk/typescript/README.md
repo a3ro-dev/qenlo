@@ -1,3 +1,5 @@
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).
+
 # `@a3ro.dev/qenlo`
 
 Type-safe TypeScript and Node.js bindings for **Qenlo** — the embedded, durable vector database written in Rust.
@@ -163,7 +165,3 @@ request. Applications may export execution reports through their own telemetry
 system.
 
 ---
-
-## License
-
-Licensed under **Apache-2.0**.

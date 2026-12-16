@@ -375,7 +375,7 @@ pub extern "C" fn qenlo_collection_new_configured(
 }
 
 /// Like `qenlo_collection_new_configured`, with an explicit canonical-memory admission budget in bytes
-/// (the default is 512 MiB; 0 keeps the default).
+/// (0 keeps the default: 10 GiB, or 512 MiB on Android, iOS and 32-bit targets).
 #[unsafe(no_mangle)]
 pub extern "C" fn qenlo_collection_new_with_budget(
     dimension: usize,
@@ -1068,6 +1068,38 @@ pub unsafe extern "C" fn qenlo_flush(handle: *mut QenloCollection) -> i32 {
             .collection
             .flush()
     })
+}
+
+#[unsafe(no_mangle)]
+/// Free deleted rows in memory and allow ID reuse. The previous snapshot can retain
+/// deleted rows on disk until a later snapshot replaces it.
+///
+/// # Safety
+/// `handle` must be a live Qenlo handle for this call.
+pub unsafe extern "C" fn qenlo_compact(handle: *mut QenloCollection) -> i32 {
+    ffi_status(|| {
+        // SAFETY: forwarded caller contract.
+        unsafe { collection(handle) }
+            .map_err(qenlo::Error::Storage)?
+            .collection
+            .compact()
+    })
+}
+
+/// Version of this C ABI. It changes only when an existing function changes in an incompatible
+/// way; new functions do not change it. Each SDK checks it when it loads the library.
+pub const QENLO_ABI_VERSION: u32 = 1;
+
+#[unsafe(no_mangle)]
+/// The C ABI version (see `QENLO_ABI_VERSION` in qenlo.h). Never fails.
+pub extern "C" fn qenlo_abi_version() -> u32 {
+    QENLO_ABI_VERSION
+}
+
+#[unsafe(no_mangle)]
+/// This library's version, such as "1.0.0", as a static NUL-terminated string. Do not free it.
+pub extern "C" fn qenlo_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
 }
 
 #[unsafe(no_mangle)]

@@ -112,6 +112,8 @@ function libraryPath(): string {
 }
 
 const library = koffi.load(libraryPath());
+const abi = library.func("uint32_t qenlo_abi_version(void)")();
+if (abi !== 1) throw new Error(`Incompatible Qenlo ABI ${abi}, expected 1`);
 const collectionNew = library.func("void *qenlo_collection_new_configured(size_t, uint32_t, uint32_t, uint64_t)") as (dimension: number, backend: number, filter: number, budget: bigint) => Pointer | null;
 const collectionCreate = library.func("void *qenlo_collection_create_configured(const char *, size_t, uint32_t, uint32_t, uint64_t)") as (path: string, dimension: number, backend: number, filter: number, budget: bigint) => Pointer | null;
 const collectionOpen = library.func("void *qenlo_collection_open_configured(const char *, size_t, uint32_t, uint32_t, uint64_t)") as (path: string, dimension: number, backend: number, filter: number, budget: bigint) => Pointer | null;
@@ -121,6 +123,7 @@ const nativeAddBatch = library.func("int32_t qenlo_add_batch(void *, const uint6
 const nativeDelete = library.func("int32_t qenlo_delete(void *, uint64_t)") as (handle: Pointer, id: bigint) => number;
 const nativeDeleteBatch = library.func("int32_t qenlo_delete_batch(void *, const uint64_t *, size_t)") as (handle: Pointer, ids: BigUint64Array, rows: number) => number;
 const nativeFlush = library.func("int32_t qenlo_flush(void *)") as (handle: Pointer) => number;
+const nativeCompact = library.func("int32_t qenlo_compact(void *)") as (handle: Pointer) => number;
 const nativeClose = library.func("int32_t qenlo_close(void *)") as (handle: Pointer) => number;
 const nativeCollectionFree = library.func("void qenlo_collection_free(void *)") as (handle: Pointer) => void;
 const nativeStringFree = library.func("void qenlo_string_free(void *)") as (value: Pointer) => void;
@@ -306,6 +309,7 @@ export class Collection implements Disposable {
   }
 
   flush(): void { this.#check(nativeFlush(this.#openHandle())); }
+  compact(): void { this.#check(nativeCompact(this.#openHandle())); }
 
   exportQn(path: string): void { this.#check(nativeExportQn(this.#openHandle(), path)); }
 

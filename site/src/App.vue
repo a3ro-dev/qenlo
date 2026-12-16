@@ -11,14 +11,14 @@ const MIN_LEAD = results.summary.min_lead
 const MEDIAN_LEAD = results.summary.median_lead
 
 const GH = "https://github.com/a3ro-dev/qenlo"
+const release = GH + "/releases/tag/sdk-v1.0.0"
 const icon = "favicon.svg"
 
 const install = [
-  { id: "rust", label: "Rust", code: "cargo add qenlo" },
-  { id: "python", label: "Python", code: "pip install qenlo" },
-  { id: "ts", label: "TypeScript", code: "npm install @a3ro.dev/qenlo" },
+  { id: "python", label: "Python", code: "pip install qenlo==1.0.0" },
+  { id: "ts", label: "TypeScript", code: "npm install @a3ro.dev/qenlo@1.0.0" },
 ]
-const cmd = ref(install[1].id)
+const cmd = ref(install[0].id)
 const cmdTabs = ref<HTMLButtonElement[]>([])
 function pickCmd(id: string) {
   cmd.value = id
@@ -59,27 +59,6 @@ with Collection.memory(dimension=3) as db:
 
     response = db.search(query=(1.0, 0.0, 0.0), filter=Filter(user_id=7), k=10)
     print(f"Matched ID: {response.results[0].id}")`,
-  },
-  {
-    id: "rust",
-    label: "Rust",
-    code: `use qenlo::{Collection, CollectionConfig, Filter, NewRecord, TimestampRange};
-
-async fn example() -> Result<(), qenlo::Error> {
-    let config = CollectionConfig::cpu_exact(3);
-    let collection = Collection::create("./notes.qenlo", config).await?;
-
-    collection.add_batch(&[
-        NewRecord { id: 1, user_id: 7, timestamp: 10, vector: vec![1.0, 0.0, 0.0] },
-        NewRecord { id: 2, user_id: 7, timestamp: 20, vector: vec![0.0, 1.0, 0.0] },
-    ])?;
-
-    let filter = Filter::new(Some(7), TimestampRange::new(Some(0), Some(30)));
-    let response = collection.search(&[1.0, 0.0, 0.0], &filter, 10).await?;
-    assert_eq!(response.results[0].id, 1);
-    collection.close()?;
-    Ok(())
-}`,
   },
   {
     id: "ts",
@@ -152,17 +131,16 @@ const systems = [
   <main id="main">
     <section id="top" class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Qenlo · embedded vector database</p>
-        <h1 class="display">Exact vector search, benchmarked against eight other systems</h1>
+        <p class="eyebrow">Qenlo 1.0 · embedded vector database</p>
+        <h1 class="display">Exact vector search inside your app</h1>
         <p class="lede">
-          Qenlo is a vector database that runs inside your program. It returns the true nearest neighbours and can limit a
-          search to one user or a window of time. We ran it against FAISS, usearch, Qdrant, Qdrant Edge, LanceDB, DuckDB,
-          sqlite-vec and NumPy on two public datasets. Across six filters and three ways of running queries, Qenlo was the
-          fastest in all 36 setups.
+          Store vectors on disk and search by user or time range without running a server.
+          Qenlo 1.0 flushes writes automatically, frees memory after deletes with
+          <code>compact()</code> and checks that your SDK and native library work together.
         </p>
         <div class="actions">
-          <a class="btn chrome" href="paper/">Read the benchmark paper</a>
-          <a class="btn ghost" href="#results">See the results</a>
+          <a class="btn chrome" :href="release">Download Qenlo 1.0</a>
+          <a class="btn ghost" href="#results">See benchmark results</a>
         </div>
         <div class="cmd" role="group" aria-label="Install command">
           <div class="cmd-tabs" role="tablist" aria-label="Language">
@@ -188,8 +166,8 @@ const systems = [
           </div>
         </div>
         <p class="footnote">
-          Measured on one 4-vCPU Intel Xeon with AVX-512, for exact top-10 search. The places where Qenlo is slower are
-          <a href="#limits">listed below</a>.
+          Qenlo led all 36 exact top-10 setups on one 4-vCPU Intel Xeon with AVX-512.
+          <a href="paper/">Read the paper</a> or see <a href="#limits">where Qenlo loses</a>.
         </p>
       </div>
       <figure class="poster">
@@ -406,11 +384,19 @@ const systems = [
 
     <section id="install" class="block">
       <p class="eyebrow">Install</p>
-      <h2 class="display">Use it in your program</h2>
+      <h2 class="display">Install Qenlo 1.0</h2>
+      <p class="intro">Official binaries are free for noncommercial use and private prototypes. Public source is for viewing only.
+        <a href="mailto:akshatsingh14372@outlook.com">Contact Akshat before commercial use</a>.
+        A signed agreement and 40% of each product’s gross revenue are required.
+        <a :href="GH + '/blob/main/LICENSE'">Read the license</a>.</p>
       <div class="start-grid">
         <div v-for="i in install" :key="i.id" class="start-card">
           <h3>{{ i.label }}</h3>
           <code>{{ i.code }}</code>
+        </div>
+        <div class="start-card">
+          <h3>Go, Kotlin, Swift and native libraries</h3>
+          <a :href="release">Download binaries and SHA256SUMS</a>
         </div>
       </div>
       <div class="split">
@@ -420,7 +406,7 @@ const systems = [
             a search can filter on the user and the time range.
           </p>
           <p class="intro">
-            Go, Kotlin and Swift SDKs build from source. Start with the <a href="docs/#/quickstart">quickstart</a> or read the
+            Find wheels and the npm archive in the <a :href="release">release downloads</a>. Start with the <a href="docs/#/quickstart">quickstart</a> or read the
             <a href="docs/">documentation</a>.
           </p>
         </div>
@@ -446,7 +432,7 @@ const systems = [
     <div class="foot-top">
       <div>
         <a class="brand" href="#top"><img :src="icon" alt="" width="22" height="22" /><span>Qenlo</span></a>
-        <p>An embedded vector database for exact search. Apache-2.0, maintained by a3ro-dev.</p>
+        <p>An embedded vector database for exact search. <a href="https://github.com/a3ro-dev/qenlo/blob/main/LICENSE">Proprietary license</a> · 40% of gross product revenue for commercial use.</p>
       </div>
       <div>
         <h3>Project</h3>

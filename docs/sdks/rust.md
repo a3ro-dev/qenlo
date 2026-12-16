@@ -2,15 +2,9 @@
 
 `qenlo` is an asynchronous, in-process vector database for Rust. It runs locally in your application without external service dependencies.
 
-## Installation
+## Distribution
 
-Add `qenlo` to `Cargo.toml`:
-
-```toml
-[dependencies]
-qenlo = "0.1.0-beta.2"
-tokio = { version = "1", features = ["full"] }
-```
+Qenlo 1.0.0 is a binary distribution. Rust callers can use the C ABI in the official native release. The native Rust API below is a reference for authorized maintainers only. No public engine compilation is permitted.
 
 ## Basic usage
 

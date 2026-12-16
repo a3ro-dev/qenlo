@@ -1,6 +1,6 @@
 {
   "name": "qenlo-browser-desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Desktop GUI browser for QenloDB vector collections",
   "private": true,
   "type": "module",

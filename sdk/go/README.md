@@ -1,4 +1,6 @@
-# Qenlo Go SDK (source build)
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).
+
+# Qenlo Go SDK
 
 Type-safe cgo bindings for **Qenlo** — the embedded, durable vector database written in Rust.
 
@@ -18,13 +20,14 @@ db, err := qenlo.NewWithOptions(384, qenlo.Options{
 
 ## Installation
 
+Use the official `qenlo-go.zip` from the [1.0 release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Verify its SHA-256 against the release manifest and extract the archive. In your Go module, point the dependency at the extracted SDK so cgo can link the included native library.
+
 ```bash
-go get github.com/a3ro-dev/qenlo/sdk/go
+go mod edit -replace=github.com/a3ro-dev/qenlo/sdk/go=/absolute/path/to/sdk/go
+go get github.com/a3ro-dev/qenlo/sdk/go@v1.0.0
 ```
 
-The Go binding uses cgo to communicate directly with Qenlo's native C ABI. Release bundles include native binaries for `linux-amd64`, `darwin-arm64`, and `windows-amd64`.
-
----
+Keep the native library available at runtime. On Windows add its directory to PATH. A bare module download contains only the binding.
 
 ## Quickstart
 
@@ -157,7 +160,3 @@ if errors.As(err, &qerr) {
 `qenlo.Collection` manages its own internal read-write locking and is safe for concurrent search calls across multiple goroutines.
 
 ---
-
-## License
-
-Licensed under **Apache-2.0**.

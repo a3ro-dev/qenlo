@@ -5,7 +5,7 @@ The Python SDK provides typed bindings for Qenlo using precompiled binary wheels
 ## Installation
 
 ```bash
-pip install "qenlo==0.1.0b2"
+pip install "qenlo==1.0.0"
 ```
 
 ## Quick example

@@ -21,7 +21,17 @@ const MANIFEST_BYTES: u64 = 8 + 4 + 4 + 8 + 8 + 4;
 const WAL_MAGIC: &[u8; 8] = b"QENLOWL\0";
 const WAL_VERSION: u32 = 1;
 const WAL_HEADER_BYTES: u64 = 8 + 4 + 4 + 8 + 8 + 8;
-pub(crate) const MAX_LOAD_BYTES: u64 = 512 * 1024 * 1024;
+/// Default admission budget: 10 GiB on desktops and servers, 512 MiB on phones and 32-bit
+/// targets, where a larger collection would not fit in memory anyway.
+pub(crate) const MAX_LOAD_BYTES: u64 = if cfg!(any(
+    target_os = "android",
+    target_os = "ios",
+    target_pointer_width = "32"
+)) {
+    512 * 1024 * 1024
+} else {
+    10 * 1024 * 1024 * 1024
+};
 
 enum WalMutation {
     Add {
@@ -70,6 +80,9 @@ pub(crate) struct OpenedStore {
     pub lock: File,
     /// Generation of the snapshot that was loaded; WAL replay may have advanced past it.
     pub snapshot_generation: u64,
+    /// WAL files replayed on top of that snapshot, and their total size.
+    pub wal_files: u64,
+    pub wal_bytes: u64,
 }
 
 pub(crate) struct OpenedPortable {
@@ -201,12 +214,15 @@ pub(crate) fn open_with_limit(
         write_manifest(path, store.dimension(), generation, generation)
             .map_err(StorageError::CommitUncertain)?;
         prune_snapshots(path, generation);
+        prune_wals(path, generation);
         remove_staged_files(path);
         return Ok(OpenedStore {
             store,
             recovered_interrupted_write: true,
             lock,
             snapshot_generation: generation,
+            wal_files: 0,
+            wal_bytes: 0,
         });
     }
 
@@ -241,7 +257,10 @@ pub(crate) fn open_with_limit(
         .filter(|(end_generation, _)| *end_generation > store.generation())
         .collect::<Vec<_>>();
     wal_files.sort_unstable_by_key(|(generation, _)| *generation);
+    let wal_count = wal_files.len() as u64;
+    let mut wal_bytes = 0u64;
     for (end_generation, wal) in wal_files {
+        wal_bytes = wal_bytes.saturating_add(fs::metadata(&wal)?.len());
         replay_wal(&wal, &mut store, end_generation, max_load_bytes)?;
     }
     if manifest.is_some_and(|(_, _, durable_generation)| durable_generation > store.generation()) {
@@ -260,6 +279,8 @@ pub(crate) fn open_with_limit(
         recovered_interrupted_write: interrupted,
         lock,
         snapshot_generation: generation,
+        wal_files: wal_count,
+        wal_bytes,
     })
 }
 
@@ -270,6 +291,7 @@ pub(crate) fn append_wal(
     mutations: &[CoreMutation<'_>],
     max_load_bytes: u64,
 ) -> Result<u64, StorageError> {
+    // Returns the size of the published WAL file.
     let count = u64::try_from(mutations.len()).map_err(|_| StorageError::LoadLimitExceeded)?;
     let end_generation = start_generation
         .checked_add(count)
@@ -294,19 +316,23 @@ pub(crate) fn append_wal(
         mutations,
         max_load_bytes,
     );
-    if let Err(error) = staged {
-        // Nothing was published; drop the partial file so it does not linger until reopen.
-        let _ = fs::remove_file(&pending);
-        return Err(error);
-    }
+    let bytes = match staged {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            // Nothing was published; drop the partial file so it does not linger until reopen.
+            let _ = fs::remove_file(&pending);
+            return Err(error);
+        }
+    };
     fs::rename(&pending, &final_path)?;
     sync_directory(path).map_err(StorageError::CommitUncertain)?;
     write_manifest(path, dimension as usize, base_generation, end_generation)
         .map_err(StorageError::CommitUncertain)?;
-    Ok(end_generation)
+    Ok(bytes)
 }
 
-/// Write and fsync one WAL file at `pending`. Publishing it (the rename) is the caller's job.
+/// Write and fsync one WAL file at `pending` and return its size. Publishing it (the rename) is
+/// the caller's job.
 fn stage_wal(
     pending: &Path,
     dimension: u32,
@@ -315,7 +341,7 @@ fn stage_wal(
     count: u64,
     mutations: &[CoreMutation<'_>],
     max_load_bytes: u64,
-) -> Result<(), StorageError> {
+) -> Result<u64, StorageError> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -363,7 +389,7 @@ fn stage_wal(
     writer.write_all(&checksum.to_le_bytes())?;
     writer.flush()?;
     writer.get_ref().sync_all()?;
-    Ok(())
+    Ok(bytes)
 }
 
 fn replay_wal(

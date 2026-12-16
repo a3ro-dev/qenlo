@@ -1,11 +1,8 @@
-# Swift SDK (source build)
+# Swift SDK
 
 Swift bindings over the shared C ABI for macOS 13+ and iOS 16+.
 
-The source package lives in `sdk/apple`. The repository root is not currently a
-SwiftPM package, so this release does not claim remote `Package.swift` installation.
-Build the wrapper from source or use the `QenloFFI.xcframework.zip` attached to
-the matching GitHub release.
+Download `QenloSwift.zip` from the [1.0 release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0) and verify it against SHA256SUMS. Extract it and add the QenloSwift folder as a local Swift package. It includes the Swift wrapper and the prebuilt CQenlo XCFramework.
 
 ## Quick example
 

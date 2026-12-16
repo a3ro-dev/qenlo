@@ -1,4 +1,6 @@
-# Qenlo Kotlin SDK (source build)
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).
+
+# Qenlo Kotlin SDK
 
 Type-safe Kotlin/JVM and Android bindings for **Qenlo** — the embedded, durable vector database written in Rust.
 
@@ -6,8 +8,19 @@ Qenlo provides exact filtered cosine vector search with atomic transactions, wri
 
 ## Installation
 
-Each release ships a JAR in the GitHub release. Maven Central publication is
-not currently guaranteed. To build locally, run `gradle build` in `sdk/kotlin`.
+Use the JAR with bundled native libraries from the [GitHub release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Maven Central publication is pending.
+
+Place the downloaded JAR in `libs/`. The native libraries are bundled, but the JVM dependencies must be added to your Gradle build.
+
+```kotlin
+repositories { mavenCentral() }
+
+dependencies {
+    implementation(files("libs/qenlo-kotlin-1.0.0.jar"))
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+}
+```
 
 Release-built JARs embed native libraries and extract them through JNA on
 `linux-x64`, `windows-x64`, and `darwin-arm64`.
@@ -126,7 +139,3 @@ db.deleteBatch(listOf(10uL, 11uL))
 ```
 
 ---
-
-## License
-
-Licensed under **Apache-2.0**.

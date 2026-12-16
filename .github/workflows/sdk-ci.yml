@@ -72,6 +72,7 @@ jobs:
           mkdir -p "sdk/typescript/native/linux-x64"
           cp "$native" "sdk/typescript/native/linux-x64/"
           cp LICENSE sdk/typescript/
+          cp LICENSE sdk/python/
           echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/target/release" >> "$GITHUB_ENV"
 
       - name: Python static and runtime conformance
@@ -139,6 +140,12 @@ jobs:
         with: { node-version: "24", cache: pnpm, cache-dependency-path: sdk/typescript/pnpm-lock.yaml }
       - name: Build the shared library
         run: cargo build --locked --release -p qenlo-ffi
+      - name: Swift ABI and lifecycle tests
+        if: runner.os == 'macOS'
+        run: |
+          cmp crates/qenlo-ffi/qenlo.h sdk/apple/Sources/CQenlo/include/qenlo.h
+          export DYLD_LIBRARY_PATH="$PWD/target/release"
+          swift test --package-path sdk/apple -Xlinker -L"$PWD/target/release"
       - name: Python and TypeScript runtime conformance
         shell: bash
         run: |

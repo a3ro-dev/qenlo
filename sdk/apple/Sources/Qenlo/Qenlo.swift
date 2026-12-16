@@ -130,7 +130,13 @@ public final class QenloCollection: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var handle: OpaquePointer?
 
+    private static func checkABI() throws {
+        let abi = qenlo_abi_version()
+        guard abi == QENLO_ABI_VERSION else { throw QenloError("Incompatible Qenlo ABI \(abi), expected \(QENLO_ABI_VERSION)") }
+    }
+
     public init(memoryDimension dimension: Int, configuration: QenloCollectionConfiguration = .init()) throws {
+        try Self.checkABI()
         guard dimension > 0 else { throw QenloError("dimension must be positive") }
         guard configuration.gpuAllocationBudgetBytes > 0 else { throw QenloError("gpu allocation budget must be positive") }
         self.dimension = dimension
@@ -142,6 +148,7 @@ public final class QenloCollection: @unchecked Sendable {
     }
 
     public init(create path: URL, dimension: Int, configuration: QenloCollectionConfiguration = .init()) throws {
+        try Self.checkABI()
         guard dimension > 0 else { throw QenloError("dimension must be positive") }
         guard configuration.gpuAllocationBudgetBytes > 0 else { throw QenloError("gpu allocation budget must be positive") }
         self.dimension = dimension
@@ -155,6 +162,7 @@ public final class QenloCollection: @unchecked Sendable {
     }
 
     public init(open path: URL, dimension: Int, configuration: QenloCollectionConfiguration = .init()) throws {
+        try Self.checkABI()
         guard dimension > 0 else { throw QenloError("dimension must be positive") }
         guard configuration.gpuAllocationBudgetBytes > 0 else { throw QenloError("gpu allocation budget must be positive") }
         self.dimension = dimension
@@ -168,6 +176,7 @@ public final class QenloCollection: @unchecked Sendable {
     }
 
     public init(importQN path: URL, dimension: Int, configuration: QenloCollectionConfiguration = .init()) throws {
+        try Self.checkABI()
         guard dimension > 0 else { throw QenloError("dimension must be positive") }
         guard configuration.gpuAllocationBudgetBytes > 0 else { throw QenloError("gpu allocation budget must be positive") }
         self.dimension = dimension
@@ -253,6 +262,7 @@ public final class QenloCollection: @unchecked Sendable {
     }
 
     public func flush() throws { try withHandle { try checked(qenlo_flush($0)) } }
+    public func compact() throws { try withHandle { try checked(qenlo_compact($0)) } }
 
     public func exportQN(to path: URL) throws {
         try withHandle { handle in

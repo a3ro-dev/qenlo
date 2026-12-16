@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.qenlo"
-version = "0.1.0-beta.2"
+version = "1.0.0"
 
 repositories { mavenCentral() }
 
@@ -37,9 +37,9 @@ mavenPublishing {
         url.set("https://github.com/a3ro-dev/qenlo")
         licenses {
             license {
-                name.set("Apache License 2.0")
-                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                distribution.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                name.set("Qenlo Proprietary License 1.0")
+                url.set("https://github.com/a3ro-dev/qenlo/blob/sdk-v1.0.0/LICENSE")
+                distribution.set("repo")
             }
         }
         developers {

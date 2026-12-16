@@ -26,18 +26,21 @@ def main() -> int:
         for path in (ROOT / "docs").rglob("*.md")
     }
 
+    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "40%" in license_text and "Noncommercial use of official binaries is free" in license_text
+    assert cargo["workspace"]["package"]["license-file"] == "LICENSE"
     assert npm_version == version
     assert py_version == version.replace("-alpha.", "a").replace("-beta.", "b").replace("-rc.", "rc")
-    assert f'qenlo = "{version}"' in docs["docs/sdks/rust.md"]
+    assert f"Qenlo {version} is a binary distribution" in docs["docs/sdks/rust.md"]
     assert f'qenlo=={py_version}' in docs["docs/sdks/python.md"]
     assert "match_record.score" not in docs["docs/sdks/rust.md"]
     assert "match_record.distance" in docs["docs/sdks/rust.md"]
     assert "npm install @a3ro.dev/qenlo" in docs["docs/sdks/typescript.md"]
-    assert "Rust (supported)" in docs["docs/feature-matrix.md"]
+    assert "Rust (C ABI)" in docs["docs/feature-matrix.md"]
     assert "Python (supported)" in docs["docs/feature-matrix.md"]
     assert "TypeScript (supported)" in docs["docs/feature-matrix.md"]
     for language in ("Go", "Kotlin/JVM", "Swift"):
-        assert f"{language} (source build)" in docs["docs/feature-matrix.md"]
+        assert f"{language} (binary SDK)" in docs["docs/feature-matrix.md"]
     assert '.package(url: "https://github.com/a3ro-dev/qenlo.git"' not in docs["docs/sdks/swift.md"]
     sdk_readmes = {
         path.parent.name: path.read_text(encoding="utf-8")
@@ -45,7 +48,8 @@ def main() -> int:
     }
     assert f'qenlo=={py_version}' in sdk_readmes["python"]
     assert "npm install @a3ro.dev/qenlo" in sdk_readmes["typescript"]
-    assert "mavenCentral()" not in sdk_readmes["kotlin"]
+    assert "dev.qenlo:qenlo:" not in sdk_readmes["kotlin"]
+    assert "libs/qenlo-kotlin-" in sdk_readmes["kotlin"]
     assert '.package(url: "https://github.com/a3ro-dev/qenlo.git"' not in sdk_readmes["apple"]
     for text in sdk_readmes.values():
         assert "Dual-licensed" not in text
@@ -63,7 +67,7 @@ def main() -> int:
     for path in (ROOT / "llms-full.txt", ROOT / "docs/llms-full.txt"):
         assert path.read_text(encoding="utf-8") == expected_full, f"stale {path}"
 
-    print(f"documentation matches {version}; supported and source-build tiers are explicit")
+    print(f"documentation matches {version}; binary distribution terms checked")
     return 0
 
 
