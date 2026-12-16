@@ -85,7 +85,7 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 35] = [
         name: "delete",
         group: "Write",
         signature: "fn delete(&self, id: u64) -> Result<(), Error>",
-        summary: "Delete one row immediately and durably; IDs are never reused.",
+        summary: "Delete one row immediately and durably; compaction releases its ID.",
         example: "db.delete(1)?;",
     },
     FunctionDoc {

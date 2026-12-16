@@ -327,7 +327,8 @@ func (db *Collection) AddBatch(records []Record) error {
 	})
 }
 
-// Delete removes one live record. IDs are never reusable.
+// Delete removes one live record. Compact releases the ID for reuse.
+// Use fresh IDs if delayed deletes could target a replacement record.
 func (db *Collection) Delete(id uint64) error {
 	return db.withHandle(func(handle *C.QenloCollection) error {
 		return check(C.qenlo_delete(handle, C.uint64_t(id)))

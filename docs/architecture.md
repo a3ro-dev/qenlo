@@ -5,9 +5,9 @@ drives the storage protocol, locks, and error behavior.
 
 ## Ownership and format
 
-`CoreStore` owns normalized vectors, public IDs, metadata, permanent row slots,
+`CoreStore` owns normalized vectors, public IDs, metadata, row slots,
 tombstones, and mutation generations. User and timestamp indexes are rebuilt from
-those rows. Deleted IDs cannot be reused. Generation increments per successful
+those rows. Compaction removes tombstones, releases deleted IDs and reassigns row slots. Generation increments per successful
 mutation, not per batch.
 
 `Collection` wraps state in a read/write lock. It owns the backend, preparation

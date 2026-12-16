@@ -43,7 +43,7 @@ def test_execution_configuration_validation() -> None:
         Collection.memory(3, gpu_allocation_budget_bytes=-1)
 
 
-def test_atomic_batches_and_non_reusable_ids() -> None:
+def test_atomic_batches_and_id_reuse_after_compaction() -> None:
     with Collection.memory(3) as db:
         db.add(fixture()[0])
         with pytest.raises(QenloError):
@@ -52,6 +52,9 @@ def test_atomic_batches_and_non_reusable_ids() -> None:
         db.delete(9)
         with pytest.raises(QenloError):
             db.add(fixture()[0])
+        db.compact()
+        db.add(fixture()[0])
+        assert db.stats().live_rows == 1
 
 
 def test_bulk_buffer_owns_values_and_accepts_read_only_exporters() -> None:

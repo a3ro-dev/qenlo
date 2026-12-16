@@ -361,7 +361,7 @@ pub struct NewRecord {
     pub vector: Vec<f32>,
 }
 
-/// One ordered operation in an atomic batch. Deleted IDs cannot be reused.
+/// One ordered operation in an atomic batch. Deleted IDs stay reserved until compaction.
 #[derive(Clone, Debug)]
 pub enum Mutation {
     Add(NewRecord),

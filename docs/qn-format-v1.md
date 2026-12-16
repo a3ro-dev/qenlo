@@ -22,7 +22,7 @@ Each row is `32 + dimension * 4` bytes:
 
 | Relative offset | Size | Field |
 | ---: | ---: | --- |
-| 0 | 8 | Public ID (`u64`, unique and never reused) |
+| 0 | 8 | Public ID (`u64`, unique within the snapshot) |
 | 8 | 8 | User ID (`u64`) |
 | 16 | 8 | Timestamp (`i64`) |
 | 24 | 1 | Live flag (`0` or `1`) |
@@ -44,7 +44,7 @@ The exact file length is:
   complete pending file passes normal shape, record, and checksum validation. The
   recovery is reported in collection statistics. Invalid pending files are preserved.
 - Import validates the complete file before returning a mutable in-memory collection.
-- Tombstones and generation are retained, so ID non-reuse and deterministic ordering survive transfer.
+- Export preserves the generation and existing tombstones. Compaction releases deleted IDs for reuse, so a later export may omit those tombstones.
 - Derived CPU and GPU indexes, telemetry, locks, and embedding models are not serialized.
   They represent local, replaceable state and rebuild after import.
 

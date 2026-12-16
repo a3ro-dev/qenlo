@@ -205,8 +205,8 @@ class Collection:
     ) -> Collection:
         """Create an in-memory collection with an explicit execution policy.
 
-        ``max_load_bytes`` sets the admission budget for the canonical store (default
-        512 MiB), which caps how many rows the collection accepts.
+        ``max_load_bytes`` sets the admission budget for the canonical store (10 GiB by default,
+        or 512 MiB on Android, iOS and 32-bit targets), which caps how many rows the collection accepts.
         """
         values = cls._config_values(
             dimension, backend, gpu_filter_mode, gpu_allocation_budget_bytes
@@ -416,7 +416,10 @@ class Collection:
                 (ctypes.c_int64 * len(ids))(*timestamps), data, len(ids), self.dimension))
 
     def delete(self, id: int) -> None:
-        """Delete one live record. IDs are never reusable."""
+        """Delete one live record. Compaction releases the ID for reuse.
+
+        Use fresh IDs if delayed deletes could target a replacement record.
+        """
         _validate_u64(id, "id")
         with self._open_handle() as handle:
             self._check(LIB.qenlo_delete(handle, id))
