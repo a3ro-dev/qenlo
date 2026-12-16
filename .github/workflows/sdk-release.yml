@@ -235,7 +235,8 @@ jobs:
           set -euo pipefail
           cmp crates/qenlo-ffi/qenlo.h sdk/apple/Sources/CQenlo/include/qenlo.h
           echo 'module CQenlo { header "qenlo.h" export * }' > sdk/apple/Sources/CQenlo/include/module.modulemap
-          pkg=target/apple/QenloSwift
+          # Keep generated packages out of the restored Cargo target cache.
+          pkg="$RUNNER_TEMP/QenloSwift"
           mkdir -p "$pkg/Sources"
           cp sdk/apple/Package.binary.swift "$pkg/Package.swift"
           cp -R sdk/apple/Sources/Qenlo "$pkg/Sources/"
@@ -245,12 +246,12 @@ jobs:
             -library target/apple/ios/libqenlo_ffi.a -headers sdk/apple/Sources/CQenlo/include \
             -library target/apple/simulator/libqenlo_ffi.a -headers sdk/apple/Sources/CQenlo/include \
             -output "$pkg/CQenlo.xcframework"
-          swift test --package-path "$pkg" --scratch-path "$PWD/target/swift-tests"
-          ditto -c -k --keepParent "$pkg" target/apple/QenloSwift.zip
+          swift test --package-path "$pkg" --scratch-path "$RUNNER_TEMP/swift-tests"
+          ditto -c -k --keepParent "$pkg" "$RUNNER_TEMP/QenloSwift.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: qenlo-apple-xcframework
-          path: target/apple/QenloSwift.zip
+          path: ${{ runner.temp }}/QenloSwift.zip
           if-no-files-found: error
 
   release:
