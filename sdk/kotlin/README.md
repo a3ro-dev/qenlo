@@ -10,6 +10,18 @@ Qenlo provides exact filtered cosine vector search with atomic transactions, wri
 
 Use the JAR with bundled native libraries from the [GitHub release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Maven Central publication is pending.
 
+Place the downloaded JAR in `libs/`. The native libraries are bundled, but the JVM dependencies must be added to your Gradle build.
+
+```kotlin
+repositories { mavenCentral() }
+
+dependencies {
+    implementation(files("libs/qenlo-kotlin-1.0.0.jar"))
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+}
+```
+
 Release-built JARs embed native libraries and extract them through JNA on
 `linux-x64`, `windows-x64`, and `darwin-arm64`.
 

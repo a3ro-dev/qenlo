@@ -95,7 +95,8 @@ QENLO_API int32_t qenlo_collection_generation(QenloCollection *collection,
 QENLO_API char *qenlo_stats(QenloCollection *collection);
 QENLO_API int32_t qenlo_export_qn(QenloCollection *collection, const char *path);
 QENLO_API int32_t qenlo_flush(QenloCollection *collection);
-/* Drop deleted rows so they stop taking memory and disk; deleted IDs can be added again. */
+/* Free deleted rows in memory and allow ID reuse. The previous snapshot can retain
+   deleted rows on disk until a later snapshot replaces it. */
 QENLO_API int32_t qenlo_compact(QenloCollection *collection);
 QENLO_API int32_t qenlo_close(QenloCollection *collection);
 /* After free, qenlo_last_error() reports a close/flush failure, or is empty on success. */

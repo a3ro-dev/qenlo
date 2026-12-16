@@ -1071,8 +1071,8 @@ pub unsafe extern "C" fn qenlo_flush(handle: *mut QenloCollection) -> i32 {
 }
 
 #[unsafe(no_mangle)]
-/// Drop deleted rows from a collection so they stop taking memory and disk. Deleted IDs can
-/// be added again afterwards.
+/// Free deleted rows in memory and allow ID reuse. The previous snapshot can retain
+/// deleted rows on disk until a later snapshot replaces it.
 ///
 /// # Safety
 /// `handle` must be a live Qenlo handle for this call.

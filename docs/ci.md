@@ -32,10 +32,10 @@ The publication workflow runs separately because published package versions cann
 | macOS x86-64 | yes | release smoke test only | wheel, npm, Go, JAR, XCFramework |
 | Windows x86-64 | yes | yes | wheel, npm, Go, JAR |
 | Windows ARM64 | yes | release smoke test only | wheel, npm, Go, JAR |
-| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | crate only; the device-lab APK is separate |
+| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | no 1.0 SDK artifact; the device-lab APK is separate |
 | iOS device and simulator | yes (Xcode) | no device in CI | XCFramework |
-| i686, RISC-V 64 | lint only | no | crate only |
-| WebAssembly (wasm32) | `qenlo-core` only | no | `qenlo-core` crate; the durable `qenlo` crate needs a filesystem and blocking locks |
+| i686, RISC-V 64 | lint only | no | no 1.0 SDK artifact |
+| WebAssembly (wasm32) | `qenlo-core` only | no | no 1.0 SDK artifact |
 
 Speed has only been measured on x86-64 (see the results docs). On every platform, results match that machine's FP64-accumulated reference distance. The kernels add in different orders, so two rows tied to the last bit can come back in either order on different CPUs.
 

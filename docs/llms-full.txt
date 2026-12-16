@@ -673,6 +673,18 @@ JNA bindings for JVM applications. Android packaging and bridge validation are t
 
 Use the JAR with bundled native libraries from the [GitHub release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Maven Central publication is pending.
 
+Place the downloaded JAR in `libs/`. The native libraries are bundled, but the JVM dependencies must be added to your Gradle build.
+
+```kotlin
+repositories { mavenCentral() }
+
+dependencies {
+    implementation(files("libs/qenlo-kotlin-1.0.0.jar"))
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+}
+```
+
 ## Quick example
 
 ```kotlin
@@ -2465,10 +2477,10 @@ The publication workflow runs separately because published package versions cann
 | macOS x86-64 | yes | release smoke test only | wheel, npm, Go, JAR, XCFramework |
 | Windows x86-64 | yes | yes | wheel, npm, Go, JAR |
 | Windows ARM64 | yes | release smoke test only | wheel, npm, Go, JAR |
-| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | crate only; the device-lab APK is separate |
+| Android arm64-v8a, armeabi-v7a, x86_64 | yes (NDK) | core tests on ARMv7 under qemu; no device in CI | no 1.0 SDK artifact; the device-lab APK is separate |
 | iOS device and simulator | yes (Xcode) | no device in CI | XCFramework |
-| i686, RISC-V 64 | lint only | no | crate only |
-| WebAssembly (wasm32) | `qenlo-core` only | no | `qenlo-core` crate; the durable `qenlo` crate needs a filesystem and blocking locks |
+| i686, RISC-V 64 | lint only | no | no 1.0 SDK artifact |
+| WebAssembly (wasm32) | `qenlo-core` only | no | no 1.0 SDK artifact |
 
 Speed has only been measured on x86-64 (see the results docs). On every platform, results match that machine's FP64-accumulated reference distance. The kernels add in different orders, so two rows tied to the last bit can come back in either order on different CPUs.
 
@@ -2512,10 +2524,9 @@ Automated release workflows publish Qenlo builds across public package registrie
 4. Run the publication workflow to push pre-built packages to their destination registries:
    - PyPI receives precompiled binary wheels (`manylinux`, `macosx`, `win_amd64`).
    - npm receives `@a3ro.dev/qenlo` with bundled native shared objects.
-   - crates.io receives the `qenlo` and `qenlo-core` crates.
 
-Rust, Python, and TypeScript are supported release surfaces. Publication is not
-complete until the workflow resolves the exact new versions from crates.io,
-PyPI, and npm. Go, Kotlin/JVM, and Swift ship as source and release artifacts; Maven Central
-credentials or propagation do not block the supported release.
+Verify the exact versions on PyPI and npm before announcing availability.
+Go, Kotlin/JVM and Swift ship with native libraries on GitHub Releases. Maven Central
+requires separate signing and publishing credentials. The engine crates are private
+to the build and are not published to crates.io.
 

@@ -380,7 +380,8 @@ pub struct CommitReport {
     pub persistence: Measurement<Duration>,
     /// Time spent on an automatic flush this commit triggered (see
     /// [`StorageOptions::auto_flush_wal_files`]). If that flush failed, the commit is still
-    /// durable in the WAL, the reason is given here and the next commit tries again.
+    /// durable in the WAL. Uncertain snapshot publication closes the handle and requires
+    /// reopening. Other failures are retried on the next commit.
     pub auto_flush: Measurement<Duration>,
 }
 
@@ -1213,7 +1214,8 @@ impl Collection {
         self.inner.write_blocking().flush()
     }
 
-    /// Drop deleted rows so their vectors stop taking memory, disk and load budget.
+    /// Drop deleted rows from memory and the load budget. The previous snapshot can
+    /// retain their vectors on disk until a later snapshot replaces it.
     ///
     /// Search results do not change. Deleted IDs can be added again afterwards, and
     /// [`Self::get_record`] no longer returns them. A durable collection writes a new snapshot
@@ -1639,7 +1641,7 @@ impl CollectionState {
     }
 
     /// Flush when enough WAL has built up since the last snapshot. The commit that called this
-    /// is already durable, so a failure is reported, not returned; the next commit retries.
+    /// is already durable. Report flush failures separately from the commit outcome.
     fn auto_flush(&mut self) -> Measurement<Duration> {
         if self.path.is_none() {
             return Measurement::unavailable("in-memory collection");
@@ -1674,18 +1676,7 @@ impl CollectionState {
                 &compacted,
                 self.storage_options.max_load_bytes,
             )
-            .map_err(|error| match error {
-                storage::StorageError::CommitUncertain(_) => {
-                    Error::CommitUncertain(error.to_string())
-                }
-                error => Error::Storage(error.to_string()),
-            })
-            .inspect_err(|error| {
-                if matches!(error, Error::CommitUncertain(_)) {
-                    self.closed = true;
-                    self.storage_lock = None;
-                }
-            })?;
+            .map_err(|error| self.snapshot_error(error))?;
             self.durable_generation = Some(compacted.generation());
             self.snapshot_generation = self.durable_generation;
             self.wal_files_since_snapshot = 0;
@@ -2128,6 +2119,16 @@ impl CollectionState {
         }
     }
 
+    fn snapshot_error(&mut self, error: storage::StorageError) -> Error {
+        if matches!(error, storage::StorageError::CommitUncertain(_)) {
+            self.closed = true;
+            self.storage_lock = None;
+            Error::CommitUncertain(error.to_string())
+        } else {
+            Error::Storage(error.to_string())
+        }
+    }
+
     /// Durably publish the current canonical generation as a snapshot and prune the WAL files it covers.
     pub fn flush(&mut self) -> Result<(), Error> {
         self.ensure_open()?;
@@ -2140,7 +2141,7 @@ impl CollectionState {
             return Ok(());
         }
         storage::write_snapshot_with_limit(path, &self.store, self.storage_options.max_load_bytes)
-            .map_err(|error| Error::Storage(error.to_string()))?;
+            .map_err(|error| self.snapshot_error(error))?;
         self.durable_generation = Some(self.store.generation());
         self.snapshot_generation = self.durable_generation;
         self.wal_files_since_snapshot = 0;
@@ -2419,6 +2420,36 @@ mod tests {
                     .ends_with(".qwal")
             })
             .count()
+    }
+
+    #[test]
+    fn uncertain_snapshot_closes_handle_but_preserves_wal_commit() {
+        block_on(async {
+            for automatic in [false, true] {
+                let path = temp_dir("snapshot-uncertain");
+                let config = CollectionConfig::cpu_exact(2);
+                let options = StorageOptions {
+                    auto_flush_wal_files: u64::from(automatic),
+                    ..StorageOptions::default()
+                };
+                let collection = Collection::create_with_options(&path, config.clone(), options)
+                    .await
+                    .unwrap();
+                let obstruction = path.join("HEAD.pending");
+                std::fs::create_dir(&obstruction).unwrap();
+                collection.add(1, 2, 3, &[1.0, 0.0]).unwrap();
+                if !automatic {
+                    assert!(matches!(collection.flush(), Err(Error::CommitUncertain(_))));
+                }
+                assert!(collection.stats().closed);
+                assert!(matches!(collection.flush(), Err(Error::Closed)));
+                std::fs::remove_dir(&obstruction).unwrap();
+                let reopened = Collection::open(&path, config).await.unwrap();
+                assert_eq!(reopened.filter(&Filter::ALL), [1]);
+                reopened.close().unwrap();
+                std::fs::remove_dir_all(path).unwrap();
+            }
+        });
     }
 
     #[test]

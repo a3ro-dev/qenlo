@@ -135,7 +135,7 @@ const systems = [
         <h1 class="display">Exact vector search inside your app</h1>
         <p class="lede">
           Store vectors on disk and search by user or time range without running a server.
-          Qenlo 1.0 flushes writes automatically, lets you reclaim space after deletes with
+          Qenlo 1.0 flushes writes automatically, frees memory after deletes with
           <code>compact()</code> and checks that your SDK and native library work together.
         </p>
         <div class="actions">

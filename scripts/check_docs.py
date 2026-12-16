@@ -48,7 +48,8 @@ def main() -> int:
     }
     assert f'qenlo=={py_version}' in sdk_readmes["python"]
     assert "npm install @a3ro.dev/qenlo" in sdk_readmes["typescript"]
-    assert "mavenCentral()" not in sdk_readmes["kotlin"]
+    assert "dev.qenlo:qenlo:" not in sdk_readmes["kotlin"]
+    assert "libs/qenlo-kotlin-" in sdk_readmes["kotlin"]
     assert '.package(url: "https://github.com/a3ro-dev/qenlo.git"' not in sdk_readmes["apple"]
     for text in sdk_readmes.values():
         assert "Dual-licensed" not in text
