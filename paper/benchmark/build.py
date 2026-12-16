@@ -151,9 +151,30 @@ def table_ingest():
     return f"<table><thead>{head}</thead><tbody>{''.join(body)}</tbody></table>"
 
 
+def sensitivity():
+    """Recompute nested subsets using the same per-cell rival and slower Qenlo run."""
+    groups = [
+        ("All setups", cells()),
+        ("Metadata filters only", [c for c in cells() if c["filter"] != "none"]),
+        ("One core or batched", [c for c in cells() if c["mode"] != "all"]),
+        ("Both restrictions", [c for c in cells() if c["filter"] != "none" and c["mode"] != "all"]),
+    ]
+    rows = []
+    for label, group in groups:
+        leads = [c["lead"] for c in group]
+        rivals = [len(c["pool"]) for c in group]
+        values = [f"{sum(x > 1 for x in leads)}/{len(group)}", f"{min(rivals)}–{max(rivals)}",
+                  *(f"{x:.2f}×" for x in (min(leads), statistics.median(leads), max(leads)))]
+        rows.append(f"<tr><td>{label}</td>" + "".join(f"<td class=num>{v}</td>" for v in values) + "</tr>")
+    return ("<table><thead><tr><th>Included setups</th><th class=num>Wins</th><th class=num>Rivals</th>"
+            "<th class=num>Min</th><th class=num>Median</th><th class=num>Max</th></tr></thead>"
+            "<tbody>" + "".join(rows) + "</tbody></table>")
+
+
 def main():
     src = (HERE / "paper.src.html").read_text(encoding="utf-8")
     for marker, html in {
+        "<!--TABLE:sensitivity-->": sensitivity(),
         "<!--TABLE:datasets-->": table_datasets(),
         "<!--TABLE:summary-->": table_summary(),
         "<!--TABLE:ingest-->": table_ingest(),

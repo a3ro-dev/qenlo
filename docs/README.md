@@ -2,7 +2,7 @@
 
 Qenlo is an embedded vector store. It runs inside your application, keeps its records in one durable file, applies your metadata filters *before* ranking, and returns exact nearest neighbours. There is no server to run and no network access.
 
-The current release is `0.1.0-beta.2`. The storage format and API have not changed since 0.1.0-alpha.11. Performance numbers on this site are tied to the hardware they were measured on.
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE). Performance numbers on this site are tied to the hardware they were measured on.
 
 ## Install
 

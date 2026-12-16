@@ -152,6 +152,9 @@ func validateDimension(dimension int) error {
 }
 
 func validateOptions(options Options) (Options, error) {
+	if abi := C.qenlo_abi_version(); abi != C.QENLO_ABI_VERSION {
+		return Options{}, fmt.Errorf("incompatible Qenlo ABI %d, expected %d", abi, C.QENLO_ABI_VERSION)
+	}
 	if options.Backend > GPURequired {
 		return Options{}, fmt.Errorf("unknown backend %d", options.Backend)
 	}
@@ -495,6 +498,11 @@ func (db *Collection) Stats() (CollectionStats, error) {
 		return CollectionStats{}, err
 	}
 	return CollectionStats{Dimension: wire.Dimension, Rows: wire.Rows, LiveRows: wire.LiveRows, Generation: generation, PreparedGeneration: prepared, DurableGeneration: durable, RecoveredInterruptedWrite: wire.RecoveredInterruptedWrite, Closed: wire.Closed}, nil
+}
+
+// Compact reclaims deleted rows and releases their IDs for reuse.
+func (db *Collection) Compact() error {
+	return db.withHandle(func(handle *C.QenloCollection) error { return check(C.qenlo_compact(handle)) })
 }
 
 // Flush compacts durable WAL state into a canonical snapshot.

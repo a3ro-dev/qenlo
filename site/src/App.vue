@@ -14,11 +14,10 @@ const GH = "https://github.com/a3ro-dev/qenlo"
 const icon = "favicon.svg"
 
 const install = [
-  { id: "rust", label: "Rust", code: "cargo add qenlo" },
   { id: "python", label: "Python", code: "pip install qenlo" },
   { id: "ts", label: "TypeScript", code: "npm install @a3ro.dev/qenlo" },
 ]
-const cmd = ref(install[1].id)
+const cmd = ref(install[0].id)
 const cmdTabs = ref<HTMLButtonElement[]>([])
 function pickCmd(id: string) {
   cmd.value = id
@@ -407,6 +406,10 @@ const systems = [
     <section id="install" class="block">
       <p class="eyebrow">Install</p>
       <h2 class="display">Use it in your program</h2>
+      <p class="intro">Official binaries are free for noncommercial use and private prototypes.
+        <a href="mailto:akshatsingh14372@outlook.com">Contact Akshat before commercial use</a>.
+        A signed agreement and 40% of each product’s gross revenue are required.
+        <a :href="GH + '/blob/main/LICENSE'">Read the license</a>.</p>
       <div class="start-grid">
         <div v-for="i in install" :key="i.id" class="start-card">
           <h3>{{ i.label }}</h3>
@@ -420,7 +423,7 @@ const systems = [
             a search can filter on the user and the time range.
           </p>
           <p class="intro">
-            Go, Kotlin and Swift SDKs build from source. Start with the <a href="docs/#/quickstart">quickstart</a> or read the
+            Go, Kotlin and Swift clients use release binaries. Start with the <a href="docs/#/quickstart">quickstart</a> or read the
             <a href="docs/">documentation</a>.
           </p>
         </div>
@@ -446,7 +449,7 @@ const systems = [
     <div class="foot-top">
       <div>
         <a class="brand" href="#top"><img :src="icon" alt="" width="22" height="22" /><span>Qenlo</span></a>
-        <p>An embedded vector database for exact search. Apache-2.0, maintained by a3ro-dev.</p>
+        <p>An embedded vector database for exact search. <a href="https://github.com/a3ro-dev/qenlo/blob/main/LICENSE">Proprietary license</a> · 40% of gross product revenue for commercial use.</p>
       </div>
       <div>
         <h3>Project</h3>

@@ -19,12 +19,12 @@ This page describes Qenlo's current code and evidence. It does not infer competi
 
 | Surface | Binding status | Distribution status |
 | --- | --- | --- |
-| Rust (supported) | native API | crates.io and source archive |
+| Rust (C ABI) | official native library | no public engine source builds |
 | Python (supported) | native ABI, bulk float32 input, optional `TorchIndex` | PyPI wheels for Linux x64, Windows x64, and macOS arm64 |
 | TypeScript (supported) | native ABI | npm package with the same three desktop native targets |
-| Go (source build) | cgo/native ABI | source archive; consumers supply or select the shared native library |
-| Kotlin/JVM (source build) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
-| Swift (source build) | C ABI wrapper | source package plus release XCFramework; the repository root is not a SwiftPM package |
+| Go (binary SDK) | cgo/native ABI | release bundle with shared library |
+| Kotlin/JVM (binary SDK) | JNA/native ABI | release JAR; Maven Central publication is not a release gate |
+| Swift (binary SDK) | C ABI wrapper | local package with release XCFramework; the repository root is not a SwiftPM package |
 | Android | bridge/tester source | physical-device and release-package evidence missing |
 | iOS | wrapper/tester source | signing, simulator, and physical-device evidence missing |
 

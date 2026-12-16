@@ -1,5 +1,7 @@
 # Qenlo
 
+> Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).
+
 <p align="center"><img src="assets/brand/logo/lockup.svg" alt="Qenlo" width="360"></p>
 
 <p align="center">
@@ -16,7 +18,7 @@
   <a href="https://pypi.org/project/qenlo/"><img src="https://img.shields.io/pypi/v/qenlo.svg?style=flat-square&amp;label=PyPI" alt="qenlo on PyPI"></a>
   <a href="https://www.npmjs.com/package/@a3ro.dev/qenlo"><img src="https://img.shields.io/npm/v/%40a3ro.dev%2Fqenlo.svg?style=flat-square&amp;label=npm" alt="Qenlo on npm"></a>
   <a href="https://github.com/a3ro-dev/qenlo/actions/workflows/sdk-publish.yml"><img src="https://img.shields.io/badge/Maven_Central-not_configured-6b7280?style=flat-square" alt="Maven Central not configured"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Proprietary-blue?style=flat-square" alt="Proprietary license"></a>
 </p>
 
 <p align="center">
@@ -71,11 +73,11 @@ Every row below returns exact results (recall 1.000) from one embedded file. The
 
 | Language | Command |
 | --- | --- |
-| Rust | `cargo add qenlo` |
+| Rust 1.0 | Call the official native library through the C ABI |
 | Python | `pip install qenlo` |
 | TypeScript | `npm install @a3ro.dev/qenlo` |
 
-Go, Kotlin, and Swift SDKs build from source; see [docs/sdks/go.md](docs/sdks/go.md), [docs/sdks/kotlin.md](docs/sdks/kotlin.md), and [docs/sdks/swift.md](docs/sdks/swift.md). Maven Central is not published; releases are tagged `sdk-v*` on [GitHub Releases](https://github.com/a3ro-dev/qenlo/releases).
+Go, Kotlin, and Swift clients use release binaries; see [docs/sdks/go.md](docs/sdks/go.md), [docs/sdks/kotlin.md](docs/sdks/kotlin.md), and [docs/sdks/swift.md](docs/sdks/swift.md). Maven Central is not published; releases are tagged `sdk-v*` on [GitHub Releases](https://github.com/a3ro-dev/qenlo/releases).
 
 ## Quick example
 
@@ -221,4 +223,6 @@ Benchmark commands and evidence requirements are documented in the [benchmark pr
 
 ## License
 
-Licensed under Apache-2.0. See [LICENSE](LICENSE).
+[Commercial agreement template](COMMERCIAL-ORDER.md) · [Full terms](LICENSE)
+
+Qenlo 1.0 is proprietary. Official binaries are free for noncommercial use and private prototyping. Source builds are prohibited. [Contact Akshat before commercial use](mailto:akshatsingh14372@outlook.com) for a signed agreement requiring 40% of the full gross revenue of each product built with Qenlo. [License](https://github.com/a3ro-dev/qenlo/blob/main/LICENSE).

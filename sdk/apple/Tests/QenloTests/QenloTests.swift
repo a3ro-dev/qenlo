@@ -32,8 +32,9 @@ private let records = [
     let path = FileManager.default.temporaryDirectory.appending(path: "qenlo-swift-\(UUID())")
     defer { try? FileManager.default.removeItem(at: path) }
     let created = try QenloCollection(create: path, dimension: 3)
-    try created.addBatch(records); try created.deleteBatch([2, 4]); try created.flush(); try created.close()
+    try created.addBatch(records); try created.deleteBatch([2, 4]); try created.flush(); try created.compact(); try created.close()
     let opened = try QenloCollection(open: path, dimension: 3); defer { try? opened.close() }
+    #expect(try opened.stats().rows == 2)
     #expect(try opened.stats().liveRows == 2)
 }
 

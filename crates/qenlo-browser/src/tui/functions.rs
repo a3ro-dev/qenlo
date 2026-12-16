@@ -15,7 +15,7 @@ pub struct FunctionDoc {
     pub example: &'static str,
 }
 
-pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
+pub const FUNCTION_CATALOG: [FunctionDoc; 35] = [
     // --- Open & create ---
     FunctionDoc {
         name: "new",
@@ -239,6 +239,13 @@ pub const FUNCTION_CATALOG: [FunctionDoc; 34] = [
         example: "db.set_ann_search_expansion(128)?;",
     },
     // --- Persistence & lifecycle ---
+    FunctionDoc {
+        name: "compact",
+        group: "Persistence & lifecycle",
+        signature: "fn compact(&self) -> Result<(), Error>",
+        summary: "Reclaim deleted rows and release their IDs for reuse.",
+        example: "db.compact()?;",
+    },
     FunctionDoc {
         name: "flush",
         group: "Persistence & lifecycle",

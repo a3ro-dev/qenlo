@@ -245,7 +245,7 @@ are evidence for one Intel Arc adapter and do not close the 1M × 768 gate.
   buffers rebuild after restart. No persisted graph cache is claimed.
 - Interrupted initial creation may require manual handling of confirmed staging
   files. Preserve evidence before cleanup; never guess at a committed outcome.
-- The repository and package metadata use Apache-2.0; SDK documentation points
+- The repository and package metadata use the Qenlo proprietary license; SDK documentation points
   to the root `LICENSE` file.
 
 ## Implementation commits

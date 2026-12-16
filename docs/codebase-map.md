@@ -19,7 +19,7 @@ Writes go the other way: `Collection::commit` validates the batch against `CoreS
 | --- | --- | --- |
 | `qenlo-core` | In-memory store, filters and exact CPU search. No I/O, no async. Builds for every target, including wasm32 and RISC-V. | `src/lib.rs` (store, filters, scan, pool, tests), `src/int8.rs` (int8 block kernels) |
 | `qenlo` | The public `Collection`: durability, backend routing, GPU and HNSW paths, reports. | `src/lib.rs` (Collection, router, reports), `src/storage.rs` (snapshots, WAL, HEAD, MANIFEST, admission), `src/gpu.rs` + `src/gpu_exact.wgsl` (WGPU path), `src/usearch_backend.rs` (HNSW), `src/index_state.rs` (disposable index readiness file) |
-| `qenlo-ffi` | Stable C ABI for the non-Rust SDKs. 31 exported functions; every one that can fail runs inside a `catch_unwind` helper (`ffi_status`, `ffi_pointer`, `json_pointer` and similar), so a Rust panic becomes an error, not an abort. Errors go to a thread-local `LAST_ERROR`, read with `qenlo_last_error`. | `src/lib.rs`, `qenlo.h` |
+| `qenlo-ffi` | Stable C ABI for the non-Rust SDKs. Versioned functions; every one that can fail runs inside a `catch_unwind` helper (`ffi_status`, `ffi_pointer`, `json_pointer` and similar), so a Rust panic becomes an error, not an abort. Errors go to a thread-local `LAST_ERROR`, read with `qenlo_last_error`. | `src/lib.rs`, `qenlo.h` |
 | `qenlo-mobile` | JNI and C bridge that runs the device-lab suite on Android and iOS and returns JSON. | `src/lib.rs` |
 | `qenlo-browser` | Local inspector: axum web UI and a ratatui terminal UI over one collection. | `src/server.rs`, `src/state.rs`, `src/tui/*`, `src/web/*` |
 | `qenlo-bench` | Benchmark CLI: datasets, replay, OTLP telemetry. | `src/main.rs`, `src/dataset.rs`, `src/replay.rs` |
@@ -58,7 +58,7 @@ Beside the chunks: `rows` (per-row metadata), `slot_timestamps` (one i64 per slo
 - `canonical-<gen>.qdb` snapshots, `wal-<gen>.qwal` write-ahead files (generation zero-padded to 20 digits), a `HEAD` naming the current generation, and a `MANIFEST` with the dimension and the base and durable generations. `.qn` is the separate single-file export format (`export_qn`, `import_qn`).
 - A commit stages `wal-*.pending`, fsyncs it, renames it into place, then writes HEAD. A failure before the rename is a plain error and removes the staged file. A failure after it is `CommitUncertain`, because the data may already be durable.
 - Opening reads HEAD, loads the snapshot, replays WALs in order, verifies checksums, and deletes stale `.pending` files. Corruption fails closed; nothing is silently skipped.
-- `MAX_LOAD_BYTES` (512 MiB by default, about 187k rows at 384 dimensions) caps what a collection may load. In-memory and on-disk adds both check it.
+- `MAX_LOAD_BYTES` (512 MiB on Android, iOS and 32-bit targets, 10 GiB elsewhere) caps what a collection may load. In-memory and on-disk adds both check it.
 - Format: [qn-format-v1.md](qn-format-v1.md). Recovery rules: [recovery-policy.md](recovery-policy.md).
 
 **Routing.** `BackendSelection` is `CpuExact`, `Automatic(mode)`, `WgpuRequired(mode)` or `Usearch`. Required backends return an error when they can't run; Automatic falls back to the CPU and reports that it did. Automatic keeps single queries on the CPU at any size, because a batch-1 GPU call lost to the int8 CPU scan at 100k eligible rows on all seven hosts measured ([gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md)). Batches of 8 or more, or a matching `RouterProfile`, go to the GPU.
@@ -127,18 +127,14 @@ CI is described in [ci.md](ci.md). The `research-evidence` job fails if `llms-fu
 | Persistent std-only thread pool | No rayon dependency; at 100k rows on a 12-thread laptop, 15.2 to 6.6 ms | Small queries stay single-threaded by design | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md) |
 | Single queries stay on the CPU in Automatic mode | The int8 CPU scan beat a batch-1 GPU call at 100k rows on all seven hosts | The GPU only helps batches of 8 or more | [gpu-crossover-int8](https://github.com/a3ro-dev/qenlo/blob/main/research/experiments/gpu-crossover-int8/results.md) |
 | Tiled GPU top-k selector | 1.86 to 0.41 ms at 30k eligible rows, k=64 | More shader code; a faster "lane-minimum" candidate won 5 and lost 7 of 12 paired cells and was rejected | [CHANGELOG](https://github.com/a3ro-dev/qenlo/blob/main/CHANGELOG.md), [implementation status](implementation-status.md) |
-| WAL plus snapshots, fail closed | Committed writes survive crashes; corruption is reported, not hidden | No WAL compaction yet; deleted vectors stay in snapshots until rewritten | [recovery-policy](recovery-policy.md) |
+| WAL plus snapshots, fail closed | Committed writes survive crashes; corruption is reported, not hidden | Automatic flush at 64 files or 64 MiB can add commit latency. Only compact() reclaims deleted rows and frees IDs | [recovery-policy](recovery-policy.md) |
 | One C ABI for every SDK | One native library to build and test | Each SDK must copy the error before freeing; ABI error codes are not versioned yet | `qenlo-ffi` |
 
-## Open decisions before 1.0
+## Open design questions
 
 These are design questions, not bugs. Each needs a choice from the maintainer.
 
-- WAL compaction, and whether snapshots should keep deleted vectors.
 - Versioned ABI error codes.
-- How the Go module ships its native libraries; a Swift binary target and running `swift test` in CI.
-- Whether 512 MiB is the right default for `MAX_LOAD_BYTES`.
 - The `MAX_K` limit of 64, the GPU device budget, and GPU async behaviour.
 - `export_qn` uses hard links, which FAT file systems do not support.
 - CPU `prepare` fsyncs while holding the write lock.
-- The crates and the Python and TypeScript packages are at 0.1.0-beta.2, but the desktop app and Android app manifests say 0.1.0; bump all of them together at release.

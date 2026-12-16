@@ -1,6 +1,14 @@
 # changelog
 
-## unreleased
+## 1.0.0
+
+- Official binaries are free for personal use and private prototypes. Commercial
+  use requires a signed agreement under the new [license](LICENSE). Public
+  source builds are prohibited.
+- Commits flush at 64 WAL files or 64 MiB by default. Explicit compact()
+  removes deleted rows and makes their IDs reusable. The default load limit
+  is 512 MiB on Android, iOS and 32-bit systems and 10 GiB elsewhere.
+- The SDKs check the native ABI before opening collections.
 
 ### changed
 

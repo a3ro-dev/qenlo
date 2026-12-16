@@ -86,7 +86,7 @@ jobs:
           fi
           mkdir -p native
           cp "target/${{ matrix.target }}/release/${{ matrix.native }}" native/
-          cp crates/qenlo-ffi/qenlo.h native/
+          cp crates/qenlo-ffi/qenlo.h LICENSE native/
       - name: Build platform wheel and smoke-test the installed package
         shell: bash
         run: |
@@ -196,13 +196,9 @@ jobs:
           gradle --no-daemon build
           mkdir -p ../../dist/sdk
           cp build/libs/*.jar ../../dist/sdk/
-      - name: Pack Rust sources and collect wheels
-        shell: bash
+      - name: Collect binary distributions and license
         run: |
-          cargo package --locked --allow-dirty --no-verify -p qenlo-core
-          mkdir -p dist/sdk
-          cp target/package/*.crate dist/sdk/
-          git archive --format=tar.gz -o dist/sdk/qenlo-rust-source.tar.gz HEAD Cargo.toml Cargo.lock rust-toolchain.toml crates/qenlo-core crates/qenlo LICENSE
+          cp LICENSE dist/sdk/
           cp artifacts/wheels/*.whl dist/sdk/
       - uses: actions/upload-artifact@v4
         with:
@@ -232,16 +228,25 @@ jobs:
           lipo -create target/aarch64-apple-ios-sim/release/libqenlo_ffi.a target/x86_64-apple-ios/release/libqenlo_ffi.a -output target/apple/simulator/libqenlo_ffi.a
       - name: Assemble XCFramework
         run: |
+          set -euo pipefail
+          cmp crates/qenlo-ffi/qenlo.h sdk/apple/Sources/CQenlo/include/qenlo.h
+          echo 'module CQenlo { header "qenlo.h" export * }' > sdk/apple/Sources/CQenlo/include/module.modulemap
+          pkg=target/apple/QenloSwift
+          mkdir -p "$pkg/Sources"
+          cp sdk/apple/Package.binary.swift "$pkg/Package.swift"
+          cp -R sdk/apple/Sources/Qenlo "$pkg/Sources/"
+          cp -R sdk/apple/Tests sdk/apple/README.md LICENSE "$pkg/"
           xcodebuild -create-xcframework \
             -library target/apple/macos/libqenlo_ffi.a -headers sdk/apple/Sources/CQenlo/include \
             -library target/apple/ios/libqenlo_ffi.a -headers sdk/apple/Sources/CQenlo/include \
             -library target/apple/simulator/libqenlo_ffi.a -headers sdk/apple/Sources/CQenlo/include \
-            -output target/apple/QenloFFI.xcframework
-          ditto -c -k --sequesterRsrc --keepParent target/apple/QenloFFI.xcframework target/apple/QenloFFI.xcframework.zip
+            -output "$pkg/CQenlo.xcframework"
+          swift test --package-path "$pkg" --scratch-path "$PWD/target/swift-tests"
+          ditto -c -k --keepParent "$pkg" target/apple/QenloSwift.zip
       - uses: actions/upload-artifact@v4
         with:
           name: qenlo-apple-xcframework
-          path: target/apple/QenloFFI.xcframework.zip
+          path: target/apple/QenloSwift.zip
           if-no-files-found: error
 
   release:
@@ -279,7 +284,7 @@ jobs:
           cd release-assets
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           release_args=("$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes)
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+          if [[ "${GITHUB_REF_NAME#sdk-v}" == *-* ]]; then
             release_args+=(--prerelease)
           fi
           gh release create "${release_args[@]}"

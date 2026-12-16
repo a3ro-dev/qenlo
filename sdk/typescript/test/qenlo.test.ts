@@ -57,8 +57,10 @@ test("durable reopen", () => {
       db.addBatch(records);
       db.deleteBatch([2n, 4n]);
       db.flush();
+      db.compact();
     }
     using db = Collection.open(path, 3);
+    assert.equal(db.stats().rows, 2);
     assert.equal(db.stats().liveRows, 2);
     assert.deepEqual(db.search([1, 0, 0]).results.map((hit) => hit.id), [9n, 6n]);
   } finally {

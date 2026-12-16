@@ -110,7 +110,9 @@ private interface QenloNative : Library {
     fun qenlo_search(handle: Pointer, query: FloatArray, queryLen: Long, hasUserId: Byte, userId: Long, hasLower: Byte, lower: Long, hasUpper: Byte, upper: Long, k: Long): Pointer?
     fun qenlo_stats(handle: Pointer): Pointer?
     fun qenlo_export_qn(handle: Pointer, path: String): Int
+    fun qenlo_abi_version(): Int
     fun qenlo_flush(handle: Pointer): Int
+    fun qenlo_compact(handle: Pointer): Int
     fun qenlo_close(handle: Pointer): Int
     fun qenlo_collection_free(handle: Pointer)
     fun qenlo_last_error(): Pointer?
@@ -129,7 +131,10 @@ private object NativeApi {
             else -> bundledLibrary()?.toString() ?: "qenlo_ffi"
         }
         // Paths cross the ABI as UTF-8; without this JNA uses the platform charset on Windows.
-        Native.load(library, QenloNative::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
+        Native.load(library, QenloNative::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")).also {
+            val abi = it.qenlo_abi_version()
+            if (abi != 1) throw QenloException("Incompatible Qenlo ABI $abi, expected 1")
+        }
     }
 
     private fun bundledLibrary(): Path? {
@@ -307,6 +312,7 @@ public class QenloCollection private constructor(handle: Pointer?, public val di
     }
 
     public fun flush(): Unit = lock.read { check(NativeApi.value.qenlo_flush(openHandle())) }
+    public fun compact(): Unit = lock.read { check(NativeApi.value.qenlo_compact(openHandle())) }
 
     public fun exportQn(path: Path): Unit = lock.read {
         check(NativeApi.value.qenlo_export_qn(openHandle(), path.toString()))

@@ -524,6 +524,11 @@ class Collection:
         finally:
             LIB.qenlo_snapshot_free(snapshot)
 
+    def compact(self) -> None:
+        """Reclaim deleted rows and make their IDs available for reuse."""
+        with self._open_handle() as handle:
+            self._check(LIB.qenlo_compact(handle))
+
     def flush(self) -> None:
         """Compact durable WAL state into a canonical snapshot."""
         with self._open_handle() as handle:

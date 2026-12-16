@@ -1,10 +1,8 @@
-# Kotlin/JVM SDK (source build)
+# Kotlin/JVM SDK
 
 JNA bindings for JVM applications. Android packaging and bridge validation are tracked separately, so this JVM artifact does not provide Android support on its own.
 
-Each release ships a JAR in the GitHub release. Maven Central publication is
-not guaranteed; build from `sdk/kotlin` with `gradle build` when no registry
-artifact is available.
+Use the JAR with bundled native libraries from the [GitHub release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Maven Central publication is pending.
 
 ## Quick example
 

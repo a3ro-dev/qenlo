@@ -70,6 +70,9 @@ func TestDurableReopen(t *testing.T) {
 	if err := db.DeleteBatch([]uint64{2, 4}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Compact(); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +85,7 @@ func TestDurableReopen(t *testing.T) {
 	}
 	defer db.Close()
 	stats, _ := db.Stats()
-	if stats.LiveRows != 2 {
+	if stats.Rows != 2 || stats.LiveRows != 2 {
 		t.Fatalf("unexpected stats: %#v", stats)
 	}
 }

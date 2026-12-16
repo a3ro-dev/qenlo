@@ -72,7 +72,7 @@ sudden-power-loss durability is not claimed. CRC32 is not authentication.
 
 ## Memory and write costs
 
-The default `StorageOptions::max_load_bytes` is 512 MiB. Both read and durable
+The default `StorageOptions::max_load_bytes` is 512 MiB on Android, iOS and 32-bit targets and 10 GiB elsewhere. Both read and durable
 write admission check snapshot size and the estimate
 `rows * (32 + 32 * ceil(dimension / 8) + 2 * 16 * ceil(dimension / 16) + 20 + 512)`
 with checked arithmetic. Each vector is held once, in a single 32-byte-aligned buffer

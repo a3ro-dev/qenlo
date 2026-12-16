@@ -1,12 +1,17 @@
-# Go SDK (source build)
+# Go SDK
 
 cgo bindings for embedding Qenlo in Go services and command-line tools. The package links against the shared native ABI and requires cgo.
 
 ## Installation
 
+Use the official `qenlo-go.zip` from the [1.0 release](https://github.com/a3ro-dev/qenlo/releases/tag/sdk-v1.0.0). Verify its SHA-256 against the release manifest and extract the archive. In your Go module, point the dependency at the extracted SDK so cgo can link the included native library.
+
 ```bash
-go get github.com/a3ro-dev/qenlo/sdk/go
+go mod edit -replace=github.com/a3ro-dev/qenlo/sdk/go=/absolute/path/to/sdk/go
+go get github.com/a3ro-dev/qenlo/sdk/go@v1.0.0
 ```
+
+Keep the native library available at runtime. On Windows add its directory to PATH. A bare module download contains only the binding.
 
 ## Quick example
 
