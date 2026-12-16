@@ -5,8 +5,14 @@ Native Node.js FFI bindings for Qenlo with TypeScript type definitions and expli
 ## Installation
 
 ```bash
-pnpm add @a3ro.dev/qenlo
-# or npm install @a3ro.dev/qenlo
+pnpm add @a3ro.dev/qenlo@1.0.0
+# or npm install @a3ro.dev/qenlo@1.0.0
+```
+
+You can also install the 1.0 release archive directly from GitHub.
+
+```bash
+npm install https://github.com/a3ro-dev/qenlo/releases/download/sdk-v1.0.0/a3ro.dev-qenlo-1.0.0.tgz
 ```
 
 ## Quick example
