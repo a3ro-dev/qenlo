@@ -102,7 +102,9 @@ jobs:
           (cd smoke && "../$py" -c "from qenlo import Collection, Record, Filter
           with Collection.memory(dimension=3) as db:
               db.add(Record(id=1, user_id=7, timestamp=10, vector=(1.0, 0.0, 0.0)))
-              assert db.search(query=(1.0, 0.0, 0.0), filter=Filter(user_id=7), k=1).results[0].id == 1
+              response = db.search(query=(1.0, 0.0, 0.0), filter=Filter(user_id=7), k=1)
+              assert response.results[0].id == 1
+              assert response.report.actual_backend and response.report.algorithm
           print('installed wheel works')")
       - uses: actions/upload-artifact@v4
         with:
@@ -193,9 +195,11 @@ jobs:
       - name: Verify and pack Kotlin
         working-directory: sdk/kotlin
         run: |
+          install -Dm644 ../../LICENSE src/main/resources/META-INF/LICENSE
           gradle --no-daemon build
           mkdir -p ../../dist/sdk
-          cp build/libs/*.jar ../../dist/sdk/
+          unzip -p build/libs/*-[0-9]*[0-9].jar META-INF/LICENSE | cmp - ../../LICENSE
+          cp build/libs/*-[0-9]*[0-9].jar ../../dist/sdk/
       - name: Collect binary distributions and license
         run: |
           cp LICENSE dist/sdk/
@@ -287,5 +291,4 @@ jobs:
           if [[ "${GITHUB_REF_NAME#sdk-v}" == *-* ]]; then
             release_args+=(--prerelease)
           fi
-          gh release create "${release_args[@]}"
-          find . -type f -print0 | xargs -0 gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          gh release create "${release_args[@]}" ./*

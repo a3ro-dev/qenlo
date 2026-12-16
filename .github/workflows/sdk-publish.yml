@@ -123,6 +123,7 @@ jobs:
             echo "::warning::Maven Central not published: credentials are not configured"
             exit 0
           fi
+          install -Dm644 ../../LICENSE src/main/resources/META-INF/LICENSE
           gradle --no-daemon publishAllPublicationsToMavenCentralRepository
 
   verify-supported-registries:
