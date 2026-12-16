@@ -9,6 +9,7 @@ The PDF is printed from index.html by print_pdf.mjs.
 import collections
 import json
 import pathlib
+import re
 import statistics
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -171,6 +172,23 @@ def sensitivity():
             "<tbody>" + "".join(rows) + "</tbody></table>")
 
 
+KEEP_TOGETHER = ("sqlite-vec", "Qdrant Edge", "Qdrant (gRPC)", "AVX-512", "AVX2",
+                 "FP64", "ANN-Benchmarks", "Big-ANN", "NeurIPS'23", "IVF-PQ", "NYTimes", "GloVe")
+
+
+def keep_together(html):
+    """Wrap product and model names in nowrap spans so they do not split at hyphens."""
+    def wrap(chunk):
+        for name in KEEP_TOGETHER:
+            chunk = chunk.replace(name, f'<span class="nw">{name}</span>')
+        return chunk
+
+    head, body = html.split("<body>", 1)
+    body, tail = body.split("</body>", 1)
+    parts = re.split(r"(<[^>]+>)", body)
+    return head + "<body>" + "".join(p if p.startswith("<") else wrap(p) for p in parts) + "</body>" + tail
+
+
 def main():
     src = (HERE / "paper.src.html").read_text(encoding="utf-8")
     for marker, html in {
@@ -183,6 +201,7 @@ def main():
     }.items():
         assert marker in src, marker
         src = src.replace(marker, f"<div class=table-wrap>{html}</div>")
+    src = keep_together(src)
     (HERE / "index.html").write_text(src, encoding="utf-8")
     print("wrote", HERE / "index.html")
 

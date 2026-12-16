@@ -25,15 +25,17 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: #fff; color: var(--ink); font-family: var(--serif); font-size: 18px; line-height: 1.6; }
-main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
-a { color: var(--blue-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-p { margin: 0 0 1rem; hyphens: auto; }
-h1 { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; }
-h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin: 2.75rem 0 0.75rem; letter-spacing: -0.005em; }
-h3 { font-family: var(--sans); font-weight: 600; font-size: 0.98rem; margin: 2rem 0 0.5rem; }
+body { margin: 0; background: #fff; color: var(--ink); font-family: var(--serif); font-size: 18px; line-height: 1.65; }
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+a { color: var(--blue-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; overflow-wrap: break-word; }
+p { margin: 0 0 1.05rem; text-wrap: pretty; overflow-wrap: break-word; }
+li { text-wrap: pretty; }
+h1 { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 1rem; text-wrap: balance; }
+h2 { font-family: var(--sans); font-weight: 600; font-size: 1.15rem; margin: 2.75rem 0 0.75rem; letter-spacing: -0.005em; text-wrap: balance; }
+h3 { font-family: var(--sans); font-weight: 600; font-size: 0.98rem; margin: 2rem 0 0.5rem; text-wrap: balance; }
+.nw { white-space: nowrap; }
 h2 .num, h3 .num { color: var(--ink3); font-weight: 500; margin-right: 0.5em; }
-code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); padding: 0.05em 0.3em; border-radius: 3px; }
+code { font-family: var(--mono); font-size: 0.82em; background: var(--soft); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .kicker { font-family: var(--sans); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink3); margin-bottom: 0.75rem; }
 .byline { font-family: var(--sans); font-size: 0.9rem; color: var(--ink2); margin-bottom: 0.4rem; }
 .links { font-family: var(--sans); font-size: 0.88rem; margin: 0.75rem 0 2rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
@@ -46,17 +48,19 @@ ol.questions b { display: inline-block; width: 2.6rem; text-indent: 0; font-fami
 ol.findings li { margin-bottom: 0.7rem; }
 figure { margin: 2rem 0 2.25rem; }
 figure img { display: block; width: 100%; height: auto; }
-figcaption, .caption { font-family: var(--sans); font-size: 0.82rem; line-height: 1.5; color: var(--ink2); margin-top: 0.75rem; }
+figcaption, .caption { font-family: var(--sans); font-size: 0.82rem; line-height: 1.5; color: var(--ink2); margin-top: 0.75rem; text-wrap: pretty; }
 figcaption b, .caption b { color: var(--ink); font-weight: 600; }
 @media (min-width: 1000px) {
   figure.wide { margin-left: -6rem; margin-right: -6rem; }
   figure.wide figcaption { padding: 0 6rem; }
 }
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0.5rem 0 0.25rem; }
-table { border-collapse: collapse; font-family: var(--sans); font-size: 0.8rem; line-height: 1.35; width: 100%; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; font-family: var(--sans); font-size: 0.8rem; line-height: 1.4; width: 100%; font-variant-numeric: tabular-nums; }
 table.wide { min-width: 44rem; }
-th { text-align: left; font-weight: 600; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: bottom; }
-td { border-bottom: 1px solid var(--rule); padding: 0.4rem 0.6rem 0.4rem 0; vertical-align: top; }
+th { text-align: left; font-weight: 600; color: var(--ink); border-bottom: 1.5px solid var(--ink); padding: 0.4rem 0.75rem 0.4rem 0; vertical-align: bottom; }
+td { border-bottom: 1px solid var(--rule); padding: 0.42rem 0.75rem 0.42rem 0; vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+thead { display: table-header-group; }
 th.num, td.num { text-align: right; white-space: nowrap; }
 td.best { text-decoration: underline; text-decoration-color: #aaa; text-underline-offset: 2px; }
 tr.total td { border-top: 1.5px solid var(--ink); font-weight: 600; }
@@ -78,25 +82,35 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
   @page { size: A4; margin: 17mm 16mm 18mm; }
   body { font-size: 10.2pt; line-height: 1.45; }
   main { max-width: none; padding: 0; }
+  p { margin-bottom: 0.85rem; }
   h1 { font-size: 19pt; }
   h2 { font-size: 11.5pt; margin-top: 18pt; break-after: avoid; }
   h3 { font-size: 10pt; break-after: avoid; }
+  p, li { orphans: 2; widows: 2; }
   .questions, .refs { break-inside: avoid; }
-  figure, .tablebox { break-inside: avoid; margin: 12pt 0 14pt; }
+  figure { break-inside: avoid; margin: 12pt 0 14pt; }
+  .tablebox { break-inside: avoid; margin: 12pt 0 14pt; }
   .tablebox.split { break-inside: auto; }
+  .tablebox .caption { break-after: avoid; }
   tr { break-inside: avoid; }
+  ol.refs li { break-inside: avoid; }
   figure.wide { margin-left: 0; margin-right: 0; }
   figure.wide figcaption { padding: 0; }
   figcaption, .caption { font-size: 8pt; }
-  table { font-size: 7.6pt; }
+  table { font-size: 7.4pt; }
+  th, td { padding-top: 0.24rem; padding-bottom: 0.24rem; }
   table.wide { min-width: 0; font-size: 6.8pt; }
+  thead { display: table-header-group; }
   .table-wrap { overflow: visible; }
   .links { display: none; }
   a { color: inherit; text-decoration: none; }
   .appendix, .appendix .tablebox + .tablebox { break-before: page; }
   .appendix table.wide { font-size: 6.8pt; }
   .appendix th, .appendix td { padding: 4pt 1.6pt; white-space: normal; }
-  .appendix td.num { white-space: nowrap; }
+  .appendix td.num, .appendix th.num { white-space: nowrap; }
+  .appendix th:nth-child(1), .appendix td:nth-child(1),
+  .appendix th:nth-child(2), .appendix td:nth-child(2) { white-space: nowrap; }
+  .appendix th { white-space: nowrap; }
 }
 </style>
 </head>
