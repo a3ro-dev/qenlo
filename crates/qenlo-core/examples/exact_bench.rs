@@ -157,15 +157,13 @@ fn main() {
             let mut done = 0usize;
             let t = Instant::now();
             loop {
-                let pass: Vec<(usize, Vec<qenlo_core::SearchHit>)>;
-                if mode == "batch" {
+                let pass: Vec<(usize, Vec<qenlo_core::SearchHit>)> = if mode == "batch" {
                     // One call with every query: Qenlo's batched exact search (all cores).
                     let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
-                    pass = out
-                        .into_iter()
+                    out.into_iter()
                         .enumerate()
                         .map(|(qi, r)| (qi, r.hits))
-                        .collect();
+                        .collect()
                 } else if mode == "tput" {
                     let next = std::sync::atomic::AtomicUsize::new(0);
                     let res: Vec<Vec<(usize, Vec<qenlo_core::SearchHit>)>> =
@@ -196,7 +194,7 @@ fn main() {
                                 .collect();
                             hs.into_iter().map(|h| h.join().unwrap()).collect()
                         });
-                    pass = res.into_iter().flatten().collect();
+                    res.into_iter().flatten().collect()
                 } else {
                     let mut one = Vec::with_capacity(nq);
                     for (qi, q) in query.chunks_exact(dim).take(nq).enumerate() {
@@ -205,8 +203,8 @@ fn main() {
                         lat.push(s.elapsed().as_secs_f64() * 1e3);
                         one.push((qi, r.hits));
                     }
-                    pass = one;
-                }
+                    one
+                };
                 if results.is_empty() {
                     results = pass;
                 }

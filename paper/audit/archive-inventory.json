@@ -17,15 +17,15 @@
     "large_payload_behavior": "use existing manifest/sidecar reference where known; otherwise hash=null and hash_status=skipped_large_payload"
   },
   "summary": {
-    "file_count": 5546,
-    "bytes": 2567466877,
+    "file_count": 5548,
+    "bytes": 2567469133,
     "cohort_file_counts": {
       "a6000_provider_approximate": 41,
       "a6000_strict_gate": 32,
       "a6000_synthetic": 11,
       "android_device_lab": 2,
       "benchmark_results_mirrors": 35,
-      "benchmarks": 62,
+      "benchmarks": 64,
       "eligibility_ablation": 3,
       "gpu_tuning": 44,
       "historical_processed": 154,
@@ -44,7 +44,7 @@
       "a6000_synthetic": 397657,
       "android_device_lab": 3407,
       "benchmark_results_mirrors": 10301318,
-      "benchmarks": 700990,
+      "benchmarks": 703246,
       "eligibility_ablation": 15276350,
       "gpu_tuning": 80090,
       "historical_processed": 2766064,
@@ -4831,6 +4831,16 @@
       "duplicate_of": null
     },
     {
+      "path": "benchmarks/exact-filtered/h5raw.py",
+      "size_bytes": 753,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "4bb8eb0a1c68fe507c0fc617dd9bb8a6b0965154c9432da7412e2cbaaa343bae",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
       "path": "benchmarks/exact-filtered/results.jsonl",
       "size_bytes": 512960,
       "type": "text_or_machine_readable",
@@ -4846,6 +4856,16 @@
       "type": "text_or_machine_readable",
       "cohort": "benchmarks",
       "sha256": "10925d09e02301216c4d262140fe594dabf287c78010f3aebf8b2279a75dc360",
+      "hash_status": "computed_sha256_canonical_lf",
+      "manifest_references": [],
+      "duplicate_of": null
+    },
+    {
+      "path": "benchmarks/exact-filtered/run_r8.sh",
+      "size_bytes": 1503,
+      "type": "text_or_machine_readable",
+      "cohort": "benchmarks",
+      "sha256": "94a1a5b3d953567cd5d86fb00464f11bc8220da5ef0180dfc2219b1330d03e79",
       "hash_status": "computed_sha256_canonical_lf",
       "manifest_references": [],
       "duplicate_of": null
