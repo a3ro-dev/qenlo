@@ -120,7 +120,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class="kicker">Benchmark report · December 2026</div>
 <h1>Exact filtered vector search on a small CPU: a benchmark of nine systems</h1>
 <div class="byline">a3ro-dev · Qenlo project</div>
-<div class="byline">Measured 11 and 12 December 2026 · Revision 3, 16 December 2026</div>
+<div class="byline">Measured 11 and 12 December 2026 · Revision 4, 17 December 2026 (text only, measurements unchanged)</div>
 <div class="links">
   <a href="../QENLO-BENCHMARK-PAPER.pdf">PDF</a>
   <a href="https://github.com/a3ro-dev/qenlo/tree/main/benchmarks/exact-filtered">Scripts and raw results</a>
@@ -131,7 +131,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <section class="abstract">
 <h2>Abstract</h2>
 <p>We measured exact top-10 cosine search on <span class="nw">NYTimes</span> and <span class="nw">GloVe</span>, two public datasets, on a single 4-vCPU Intel Xeon with <span class="nw">AVX-512</span>. Six filters kept between 0.05% and 100% of the rows. We tested single queries on one core and on all cores, and measured batch throughput. Across these 36 setups we compared Qenlo, FAISS, usearch, Qdrant over gRPC, <span class="nw">Qdrant Edge</span>, LanceDB, DuckDB, <span class="nw">sqlite-vec</span> and NumPy. Each system ran locally in the modes it supported. Every reported run achieved tie-aware recall@10 of 1.000 against an <span class="nw">FP64</span> reference.</p>
-<p>We developed Qenlo and tested it through both Rust and Python. In all 36 setups, the Rust API answered more queries per second than any other system. The ratio ranged from 1.9× to 13.2×, with a median of 4.3×. In the 20 filtered setups using one core or batching, the median was 4.15×. FAISS loaded both datasets faster than Qenlo, and DuckDB loaded <span class="nw">GloVe</span> faster. Qenlo also uses more memory per vector than a plain float index. These measurements come from the archived r7 build. We have not rerun the benchmark on the 1.0 release. We publish the settings, scripts and raw results.</p>
+<p>We developed Qenlo and tested it through both Rust and Python. In all 36 setups, the Rust API answered more queries per second than any other system. The ratio ranged from 1.9× to 13.2×, with a median of 4.3×. In the 20 filtered setups using one core or batching, the median was 4.15×. FAISS loaded both datasets faster than Qenlo, and DuckDB loaded <span class="nw">GloVe</span> faster. Qenlo also uses more memory per vector than a plain float index. These measurements come from the archived r7 build. Most competitors were measured in earlier sessions (r4 and r5), and only Qenlo received warm-up queries, so the ratios may favour Qenlo (Section 6). We have not rerun the benchmark on the 1.0 release. We publish the settings, scripts and raw results.</p>
 </section>
 
 <h2><span class="num">1</span>Introduction</h2>
@@ -149,38 +149,46 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <li><b>Q4</b>What do the fast systems pay for their speed in load time, memory and API overhead?</li>
 </ol>
 
-<div class="note">We developed Qenlo and chose the settings for all nine systems (Table 1). For example, we excluded the time to copy eligible rows for usearch. Qenlo alone received warm-up queries. Section 5 examines how the choice of API, warm-up and measurement session could favour Qenlo.</div>
+<div class="note">We developed Qenlo and chose the settings for all nine systems (Table 1). For example, we excluded the time to copy eligible rows for usearch. Qenlo alone received warm-up queries. Section 6 examines how the choice of API, warm-up and measurement session could favour Qenlo.</div>
 
 <figure class="wide">
 <div class="scroll"><img src="figures/fig1-overview.svg" alt="Bar charts of queries per second for single queries on one core with no filter. NYTimes: Qenlo 274, NumPy 46, FAISS 38, Qdrant Edge 30, usearch 13, sqlite-vec 10, LanceDB 4. GloVe: Qenlo 49, NumPy 20, FAISS 17, Qdrant Edge 14, usearch 6, sqlite-vec 6, DuckDB 5, LanceDB 3."></div>
 <figcaption><b>Figure 1.</b> The simplest setup: one query at a time on one core, no filter, exact top 10. Queries per second, higher is better, log scale. Qenlo's bar is its slower of two runs. Every system returned the exact top 10 for every query.</figcaption>
 </figure>
 
-<h2><span class="num">2</span>Benchmark design</h2>
+<h2><span class="num">2</span>Related work</h2>
 
-<h3><span class="num">2.1</span>Datasets</h3>
+<p><i>Benchmarks.</i> <span class="nw">ANN-Benchmarks</span> <a href="#r1">[1]</a>, the <span class="nw">Big-ANN</span> challenges <a href="#r2">[2]</a>, <a href="#r3">[3]</a> and VIBE <a href="#r7">[7]</a> measure approximate search, mostly without filters. The filtered track of the <span class="nw">NeurIPS'23</span> challenge <a href="#r3">[3]</a> is the closest community benchmark to ours, but it measures approximate search on far larger collections. Echihabi et al. <a href="#r8">[8]</a> compare exact similarity search methods, mainly for data series. We measure exact search with filters, in memory, on a small CPU.</p>
+
+<p><i>Filtered search.</i> Graph indexes lose recall when a filter removes most of a node's neighbours. Filtered-DiskANN <a href="#r9">[9]</a> builds graphs that account for labels, and ACORN <a href="#r10">[10]</a> adds edges so that search stays connected under arbitrary predicates. Vector database systems such as Milvus <a href="#r11">[11]</a> choose among several strategies for combining attribute filters with vector search, and Zhang et al. <a href="#r12">[12]</a> study the cost of vector search inside PostgreSQL. These systems target approximate search. At the collection sizes we test, an exact scan of the eligible rows avoids their recall trade-off.</p>
+
+<p><i>Bounds on compressed distances.</i> Qenlo's first pass follows an established idea: scan a compressed copy of every vector, bound the true distance, and read the full vector only when the bound cannot rule a row out. The VA-file <a href="#r13">[13]</a> used this for exact search with per-dimension cells. RaBitQ <a href="#r14">[14]</a> gives quantization codes with an error bound that holds with high probability, and ADSampling <a href="#r15">[15]</a> decides early whether a candidate can be skipped. Both target approximate search. Qenlo uses a deterministic worst-case bound for int8 scalar quantization (Section 3.6), so the screen never drops a true neighbour.</p>
+
+<h2><span class="num">3</span>Benchmark design</h2>
+
+<h3><span class="num">3.1</span>Datasets</h3>
 <p>We use two datasets from <span class="nw">ANN-Benchmarks</span> <a href="#r1">[1]</a>. <span class="nw">NYTimes</span> has 289,761 vectors of 256 dimensions, built from New York Times articles. <span class="nw">GloVe</span> has 1,183,514 word vectors of 100 dimensions <a href="#r5">[5]</a>. Both use cosine similarity. <span class="nw">GloVe</span> has about four times as many rows as <span class="nw">NYTimes</span>, but each vector has fewer than half as many dimensions. We take 1,000 queries from each dataset's query set for most systems, and 100 for LanceDB, DuckDB and <span class="nw">sqlite-vec</span>, which take tens to hundreds of milliseconds per query.</p>
 <p>Neither dataset has metadata. We give every row two extra fields, a user id and a timestamp, and every system filters on the same values. Row i belongs to user i mod 1,000, so there are 1,000 synthetic users, and the timestamps are a random permutation of the row numbers drawn with a fixed seed. A time filter keeps rows whose timestamp falls below a cut-off, so the 50%, 10% and 1% windows keep exactly that share of rows. The user filters use user 7.</p>
 
-<h3><span class="num">2.2</span>Filters</h3>
+<h3><span class="num">3.2</span>Filters</h3>
 <p>Table 2 lists the six filters. Three are time windows of different widths, one selects a single user and one combines a user with a time window. Together they run from no filtering at all down to about one row in two thousand, which spans the kinds of filter we expect an application to use.</p>
 <div class="tablebox">
 <div class="caption"><b>Table 2.</b> Filters and the number of rows each one keeps.</div>
 <div class=table-wrap><table><thead><tr><th>Filter</th><th>Rows kept</th><th class=num><span class="nw">NYTimes</span> rows</th><th class=num>%</th><th class=num><span class="nw">GloVe</span> rows</th><th class=num>%</th></tr></thead><tbody><tr><td>No filter</td><td>every row</td><td class=num>289,761</td><td class=num>100</td><td class=num>1,183,514</td><td class=num>100</td></tr><tr><td>50% time window</td><td>timestamp in a window holding 50% of rows</td><td class=num>144,880</td><td class=num>50</td><td class=num>591,757</td><td class=num>50</td></tr><tr><td>10% time window</td><td>timestamp in a window holding 10% of rows</td><td class=num>28,976</td><td class=num>10</td><td class=num>118,351</td><td class=num>10</td></tr><tr><td>1% time window</td><td>timestamp in a window holding 1% of rows</td><td class=num>2,897</td><td class=num>1</td><td class=num>11,835</td><td class=num>1</td></tr><tr><td>One user</td><td>user id equals one of 1,000 values</td><td class=num>290</td><td class=num>0.1</td><td class=num>1,184</td><td class=num>0.1</td></tr><tr><td>One user, 50% window</td><td>one user, with timestamp in the 50% window</td><td class=num>152</td><td class=num>0.0525</td><td class=num>597</td><td class=num>0.0504</td></tr></tbody></table></div>
 </div>
 
-<h3><span class="num">2.3</span>Execution modes</h3>
+<h3><span class="num">3.3</span>Execution modes</h3>
 <p>We run every filter in three modes. In <i>one query, one core</i>, the system answers one query at a time and may use one thread. This shows the cost of a single search with nothing hidden by parallelism. In <i>one query, all cores</i>, queries still arrive one at a time, but the system may use all four vCPUs for each one. This is how an interactive application calls a search. In <i>batched throughput</i>, the system may answer as many queries per second as it can on four cores, using whatever batch interface it offers. Qenlo's numbers in this mode come from its batch API, and Qdrant over gRPC sends batches of 64.</p>
 <p>Not every system offers every mode. FAISS was run on one core and in batches. LanceDB, DuckDB, <span class="nw">sqlite-vec</span> and NumPy were run one query at a time, which we count in the one-core column. DuckDB and NumPy were limited to one thread. <span class="nw">sqlite-vec</span> answers on the calling thread. LanceDB kept its default threads, so its one-core numbers may use more than one core. Qdrant over gRPC always runs as a server, so we count it in the all-cores and batched columns. In the all-cores column, a system's one-core result also counts, because a system is free to use fewer cores than it is given.</p>
 
-<h3><span class="num">2.4</span>What counts as correct</h3>
+<h3><span class="num">3.4</span>What counts as correct</h3>
 <p>Every system must return the exact top 10. We check this with tie-aware recall: a returned row counts as a hit if its true <span class="nw">FP64</span> distance is no larger than the true tenth distance. <span class="nw">NYTimes</span> contains duplicate vectors, so several orderings of the top 10 are equally correct, and plain id matching would mark some of them wrong. Recall is scored after the clock stops. Every run in this report reached a recall@10 of 1.000.</p>
 
-<h3><span class="num">2.5</span>Systems and settings</h3>
+<h3><span class="num">3.5</span>Systems and settings</h3>
 <p>Table 1 lists each system and the settings we used. For each one we looked for the fastest configuration that still returns exact results, starting from the system's own documentation. Approximate indexes such as HNSW or <span class="nw">IVF-PQ</span> are out of scope, because they would not meet the correctness rule above.</p>
 
 <div class="tablebox">
-<div class="caption"><b>Table 1.</b> Systems, versions and settings. All runs used the same machine. Section 2.1 gives the query counts for each system. Notes in the last column say when a setting helps or hurts the system.</div>
+<div class="caption"><b>Table 1.</b> Systems, versions and settings. All runs used the same machine. Section 3.1 gives the query counts for each system. Notes in the last column say when a setting helps or hurts the system.</div>
 <div class="table-wrap"><table class="wide">
 <thead><tr><th>System</th><th>Version</th><th>How it searches exactly</th><th>Notes on fairness</th></tr></thead>
 <tbody>
@@ -196,14 +204,21 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 </tbody></table></div>
 </div>
 
-<h3><span class="num">2.6</span>Hardware and procedure</h3>
+<h3><span class="num">3.6</span>How Qenlo stays exact</h3>
+<p>Qenlo normalizes every vector when it is inserted, so cosine similarity is the dot product <i>q</i>·<i>x</i>. The filter's indexes on user id and timestamp first produce the list of eligible rows, and only those rows are scanned, so the work shrinks with the filter. A query then makes up to two passes over the eligible rows.</p>
+<p><i>The int8 screen.</i> Each stored row <i>x</i> is also kept as int8 codes <i>c<sub>x</sub></i> with one scale <i>s<sub>x</sub></i> = max<sub><i>i</i></sub> |<i>x<sub>i</sub></i>| / 127, rounded to nearest, so <i>x</i> = <i>s<sub>x</sub>c<sub>x</sub></i> + <i>e<sub>x</sub></i> with every |<i>e<sub>x,i</sub></i>| ≤ <i>s<sub>x</sub></i>/2. The query is quantized the same way, <i>q</i> = <i>s<sub>q</sub>c<sub>q</sub></i> + <i>e<sub>q</sub></i>. Expanding gives <i>q</i>·<i>x</i> = <i>s<sub>q</sub>s<sub>x</sub></i>(<i>c<sub>q</sub></i>·<i>c<sub>x</sub></i>) + <i>s<sub>q</sub></i>(<i>c<sub>q</sub></i>·<i>e<sub>x</sub></i>) + <i>e<sub>q</sub></i>·<i>x</i>. By Hölder's inequality, |<i>c<sub>q</sub></i>·<i>e<sub>x</sub></i>| ≤ ‖<i>c<sub>q</sub></i>‖<sub>1</sub><i>s<sub>x</sub></i>/2 and |<i>e<sub>q</sub></i>·<i>x</i>| ≤ ‖<i>x</i>‖<sub>1</sub><i>s<sub>q</sub></i>/2, so</p>
+<p style="text-align:center"><i>q</i>·<i>x</i> ≤ <i>s<sub>x</sub></i> (<i>s<sub>q</sub></i> <i>c<sub>q</sub></i>·<i>c<sub>x</sub></i> + <i>s<sub>q</sub></i>‖<i>c<sub>q</sub></i>‖<sub>1</sub>/2) + (<i>s<sub>q</sub></i>/2) ‖<i>x</i>‖<sub>1</sub>.</p>
+<p>The integer dot <i>c<sub>q</sub></i>·<i>c<sub>x</sub></i> is computed exactly. Qenlo stores <i>s<sub>x</sub></i> and ‖<i>x</i>‖<sub>1</sub> with each row, so the bound costs a few operations per row. A row is skipped only when its bound is below the similarity of the current tenth-best row, so every skipped row is strictly worse than ten rows already found. To cover floating-point rounding in the bound itself, the two coefficients are enlarged by a factor of 1.0001 and the threshold is lowered by 1.1 × 10<sup>−6</sup>. A faster float32 check of the same bound runs first with a threshold 10<sup>−5</sup> lower, so it never skips a row that the float64 check would keep.</p>
+<p><i>Rescoring.</i> Rows that pass the screen are scored with float64 accumulation, and only these scores decide the top 10. Below a few thousand eligible rows, quantizing the query costs more than the screen saves, so Qenlo uses a float32 pass instead. Its error bound is 4γ<sub><i>D</i></sub>, where γ<sub><i>D</i></sub> = <i>D</i>ε / (1 − <i>D</i>ε) is the standard bound for a float32 dot product of length <i>D</i> <a href="#r16">[16]</a>, and every row whose float32 distance is within twice that bound of the cutoff is rescored. If neither pass applies, Qenlo scores every eligible row in float64. In each case the result is the exact top 10 of a float64 scan, up to ties.</p>
+
+<h3><span class="num">3.7</span>Hardware and procedure</h3>
 <p>We used one Linux cloud instance with four Intel Xeon vCPUs at 2.1 GHz, <span class="nw">AVX-512</span> VNNI, 15 GB of RAM and no GPU. The four vCPUs likely shared two physical cores. We called Qenlo from Rust and Python and the other systems from Python. Before each setup we ran 20 untimed queries through each Qenlo API. The other systems started timing on the first query.</p>
 <p>Throughput varied by up to about 30% between runs. We ran Qenlo twice with the final code (r7) and report both measurements. Most other systems have one observation per setup, from r4 or, for usearch on <span class="nw">GloVe</span>, r5. For the one setup measured in both sessions we used the faster result.</p>
 <p>For each setup we divided the lower of Qenlo's two throughput measurements by the highest throughput recorded for any other system. The smallest ratio was 1.9×. A single run could understate a competitor's throughput by as much as 30%, so repeated measurements of the other systems would give a firmer estimate.</p>
 
-<h2><span class="num">3</span>Results</h2>
+<h2><span class="num">4</span>Results</h2>
 
-<h3><span class="num">3.1</span>Q1: which system is fastest, and by how much</h3>
+<h3><span class="num">4.1</span>Q1: which system is fastest, and by how much</h3>
 <p>Qenlo was the fastest system in all 36 setups. Figure 2 shows its lead in each one, and Table 3 summarises the leads by dataset and mode.</p>
 
 <figure class="wide">
@@ -216,11 +231,11 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <div class=table-wrap><table><thead><tr><th>Dataset</th><th>Mode</th><th class=num>Setups won</th><th class=num>Smallest lead</th><th class=num>Median lead</th><th class=num>Largest lead</th><th>Most common runner-up</th></tr></thead><tbody><tr><td><span class="nw">NYTimes</span></td><td>One query, one core</td><td class=num>6 of 6</td><td class=num>3.0×</td><td class=num>4.2×</td><td class=num>6.0×</td><td>FAISS and <span class="nw">Qdrant Edge</span> (2 of 6 each)</td></tr><tr><td><span class="nw">NYTimes</span></td><td>One query, all cores</td><td class=num>6 of 6</td><td class=num>3.9×</td><td class=num>4.6×</td><td class=num>13.2×</td><td><span class="nw">Qdrant (gRPC)</span> and <span class="nw">Qdrant Edge</span> (2 of 6 each)</td></tr><tr><td><span class="nw">NYTimes</span></td><td>Batched throughput</td><td class=num>6 of 6</td><td class=num>1.9×</td><td class=num>4.6×</td><td class=num>7.7×</td><td>usearch (3 of 6)</td></tr><tr><td><span class="nw">GloVe</span></td><td>One query, one core</td><td class=num>6 of 6</td><td class=num>2.3×</td><td class=num>3.6×</td><td class=num>4.7×</td><td>usearch (3 of 6)</td></tr><tr><td><span class="nw">GloVe</span></td><td>One query, all cores</td><td class=num>6 of 6</td><td class=num>2.4×</td><td class=num>4.8×</td><td class=num>12.1×</td><td><span class="nw">Qdrant (gRPC)</span> and usearch (2 of 6 each)</td></tr><tr><td><span class="nw">GloVe</span></td><td>Batched throughput</td><td class=num>6 of 6</td><td class=num>2.9×</td><td class=num>4.3×</td><td class=num>9.8×</td><td>usearch (3 of 6)</td></tr><tr class=total><td colspan=2>All setups</td><td class=num>36 of 36</td><td class=num>1.9×</td><td class=num>4.3×</td><td class=num>13.2×</td><td></td></tr></tbody></table></div>
 </div>
 
-<p>The closest race came in a batch of <span class="nw">NYTimes</span> queries. Filtering for one user within the 50% time window left 152 rows. Qenlo answered 402,840 queries per second. With the qualifying rows already copied into a separate array, usearch answered 206,867. That gives the 1.9× ratio in Figure 2. At the other extreme, the 12× to 13× ratios came from broad filters in the all-cores column. Few systems split a single query across cores, so the strongest alternatives there were Qdrant over gRPC and FAISS on one core (Section 5).</p>
+<p>The closest race came in a batch of <span class="nw">NYTimes</span> queries. Filtering for one user within the 50% time window left 152 rows. Qenlo answered 402,840 queries per second. With the qualifying rows already copied into a separate array, usearch answered 206,867. That gives the 1.9× ratio in Figure 2. At the other extreme, the 12× to 13× ratios came from broad filters in the all-cores column. Few systems split a single query across cores, so the strongest alternatives there were Qdrant over gRPC and FAISS on one core (Section 6).</p>
 
 <p>Five systems placed second. usearch did so in 13 setups, Qdrant over gRPC in 8, FAISS in 7, <span class="nw">Qdrant Edge</span> in 6 and NumPy in 2.</p>
 
-<h3><span class="num">3.2</span>Q2: how filter selectivity changes the picture</h3>
+<h3><span class="num">4.2</span>Q2: how filter selectivity changes the picture</h3>
 <p>Figure 3 plots queries per second against the number of rows that pass the filter. Moving right means a narrower filter and less work, if the system can take advantage of it.</p>
 
 <figure class="wide">
@@ -232,7 +247,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 
 <p>Qenlo's line rises the whole way. With no filter it scans every row; with the narrowest filter it reaches 118,000 queries per second on one core for <span class="nw">NYTimes</span> and 43,000 for <span class="nw">GloVe</span>, a median latency of 8 and 22 microseconds. Its lead is largest for broad filters on all cores and narrows to about 2 to 5× once fewer than about 3,000 rows qualify. We did not isolate fixed per-query costs from scan time.</p>
 
-<h3><span class="num">3.3</span>Q3: does the order hold across execution modes</h3>
+<h3><span class="num">4.3</span>Q3: does the order hold across execution modes</h3>
 <p>Qenlo ranked first in each mode (Table 3). Its median throughput relative to the fastest alternative was 4.0× on one core, 4.7× on all cores and 4.4× in batches. The corresponding minima were 2.3×, 2.4× and 1.9×.</p>
 
 <p>On one core with no filter, 99% of Qenlo's <span class="nw">NYTimes</span> queries finished within 4.4 ms, below the median time for every other system tested in that mode (Figure 4). Filtering for a single user reduced Qenlo's median to 12 microseconds and its 99th percentile to 31 microseconds. <span class="nw">Qdrant Edge</span> came next at 41 and 116 microseconds, respectively.</p>
@@ -242,7 +257,7 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <figcaption><b>Figure 4.</b> Latency of single queries on one core for <span class="nw">NYTimes</span>, in milliseconds (log scale, lower is better). The filled dot is the median, the open dot the 99th percentile, and the numbers give both. Left: no filter (289,761 rows). Right: one user (290 rows). Qenlo's values are from its slower run.</figcaption>
 </figure>
 
-<h3><span class="num">3.4</span>Q4: what the speed costs</h3>
+<h3><span class="num">4.4</span>Q4: what the speed costs</h3>
 <p><i>Load time.</i> Table 4 and Figure 5 show how long each system takes to load and index each dataset. FAISS is fastest by a wide margin, because it only copies normalized vectors and keeps no metadata. DuckDB loads <span class="nw">GloVe</span> faster than Qenlo. Qenlo loads <span class="nw">NYTimes</span> in 0.59 s and <span class="nw">GloVe</span> in 1.56 s through its Rust batch API, and in 1.02 s and 2.48 s through the Python SDK. That is faster than LanceDB on <span class="nw">NYTimes</span> and about the same on <span class="nw">GloVe</span>, and many times faster than <span class="nw">sqlite-vec</span> and both Qdrant setups.</p>
 
 <figure class="wide">
@@ -272,11 +287,11 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 </div>
 <p>Excluding the all-cores mode reduced the maximum ratio from 13.24× to 9.83×. The median changed much less. The minimum came from the batch with 152 eligible rows, which remains in every subset. Timing that batch took only about 2.5 ms. A longer run would help establish how stable the minimum is. Reusing the same observations across subsets gives no independent estimate of uncertainty.</p>
 
-<h2><span class="num">4</span>Findings</h2>
+<h2><span class="num">5</span>Findings</h2>
 <p>The fastest alternative depended on how many rows qualified and how many cores a query could use. On narrow filters it was usually usearch. With broad filters, FAISS and NumPy were competitive on one core, and Qdrant over gRPC was competitive on four. For <span class="nw">sqlite-vec</span> and LanceDB, even the narrowest filter saved little time.</p>
 <p>Qenlo led all 36 setups through Rust and all 12 we tested through Python. Limiting Qenlo to <span class="nw">AVX2</span> changed the ranking in one of the 36 setups when we used the slower run. The main costs were storage and loading time. We estimate that Qenlo's vector representations occupy about 1.5 times the space of a plain float index. FAISS loaded the data 4 to 6 times faster, and DuckDB also loaded <span class="nw">GloVe</span> faster than Qenlo.</p>
 
-<h2><span class="num">5</span>Limitations</h2>
+<h2><span class="num">6</span>Limitations</h2>
 <p>The archived r7 runs cover one machine, two datasets and one query type. All 36 setups share the same hardware and reuse the same data. Counting them as independent statistical trials would overstate the evidence for the ranking.</p>
 <p><i>Hardware.</i> We measured one four-vCPU x86 host with <span class="nw">AVX-512</span>. We have no timings for larger servers or ARM, though the ARM build passes tests under emulation. In a separate test with 1M vectors of 768 dimensions and 1% eligible, an earlier CUDA prototype was 1.29× slower than FAISS's GPU flat index (docs/highlights.md). Qenlo does not ship that prototype.</p>
 <p><i>Exact search only.</i> Approximate indexes can answer unfiltered queries much faster when the application tolerates missed neighbours. We excluded those indexes, so the rankings here apply only to exact search.</p>
@@ -286,11 +301,14 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <p><i>Synthetic metadata.</i> User ids and timestamps were generated, not taken from real usage. Real data can cluster in ways that help or hurt particular filter implementations.</p>
 <p><i>Timing variability.</i> Throughput varied by up to about 30%. The smallest lead (1.9×) exceeded that variation, but came from the shortest measurement. Qenlo took about 2.5 ms to answer all 1,000 queries.</p>
 
-<h2><span class="num">6</span>Which system to choose</h2>
-<p>For an application like the notes app in Section 1, we would choose Qenlo for exact filtered queries on a CPU. If the application loads a collection frequently and runs only a few unfiltered queries each time, FAISS's shorter load time may matter more. Applications that already use SQLite or DuckDB may prefer to keep vector search in the same database if they can afford tens to hundreds of milliseconds per query. For large unfiltered collections, an HNSW index in FAISS, usearch or Qdrant can be faster than an exact scan. Measure recall under the filters your application actually uses before accepting that trade-off.</p>
+<h2><span class="num">7</span>Implications</h2>
+<p>For workloads like the notes app in Section 1, these measurements suggest that an exact scan of the eligible rows with a bounded int8 first pass is a strong option on a CPU, subject to the limitations in Section 6. The best choice still depends on the workload. If an application loads a collection often and runs few unfiltered queries, FAISS's shorter load time may matter more. Applications that already use SQLite or DuckDB may prefer to keep vector search in the same database if tens to hundreds of milliseconds per query is acceptable. For large unfiltered collections, an HNSW index in FAISS, usearch or Qdrant can be faster than an exact scan, and recall should be measured under the application's own filters before accepting that trade-off.</p>
 
-<h2><span class="num">7</span>Reproducing these results</h2>
+<h2><span class="num">8</span>Reproducing these results</h2>
 <p>The <a href="https://github.com/a3ro-dev/qenlo/blob/209d3e4/benchmarks/exact-filtered/results.jsonl">archived observations</a> support independent recalculation of the ratios without compiling the current engine. The scripts are in <a href="https://github.com/a3ro-dev/qenlo/tree/main/benchmarks/exact-filtered"><code>benchmarks/exact-filtered/</code></a>. <code>exact_prep.py</code> builds the workload and <span class="nw">FP64</span> ground truth from an <span class="nw">ANN-Benchmarks</span> dataset, <code>run_exact.sh</code> runs each system and appends one JSON line per run to <code>results.jsonl</code>, and <code>final_table.py</code> prints the tables. This paper's numbers, tables and figures are built from that same file by <code>paper/benchmark/data.py</code>, <code>figures.py</code> and <code>build.py</code>. Qdrant needs a running server on gRPC port 6334.</p>
+
+<h2>Use of AI tools</h2>
+<p>An AI assistant helped edit the text of this revision and check the description of the bound in Section 3.6 against the source code. The measurements are unchanged from the archived runs.</p>
 
 <h2>References</h2>
 <ol class="refs">
@@ -300,6 +318,16 @@ footer { font-family: var(--sans); font-size: 0.8rem; color: var(--ink3); border
 <li id="r4">B. F. Cooper, A. Silberstein, E. Tam, R. Ramakrishnan and R. Sears. Benchmarking cloud serving systems with YCSB. <i>ACM Symposium on Cloud Computing</i>, 2010.</li>
 <li id="r5">J. Pennington, R. Socher and C. D. Manning. <span class="nw">GloVe</span>: global vectors for word representation. <i>EMNLP</i>, 2014.</li>
 <li id="r6">M. Douze, A. Guzhva, C. Deng, J. Johnson, G. Szilvasy, P.-E. Mazaré, M. Lomeli, L. Hosseini and H. Jégou. The Faiss library. arXiv:2401.08281, 2024.</li>
+<li id="r7">E. Jääsaari, V. Hyvönen, M. Ceccarello, T. Roos and M. Aumüller. VIBE: Vector Index Benchmark for Embeddings. arXiv:2505.17810, 2025.</li>
+<li id="r8">K. Echihabi, K. Zoumpatianos, T. Palpanas and H. Benbrahim. The Lernaean Hydra of data series similarity search: an experimental evaluation of the state of the art. <i>PVLDB</i> 12(2), 2018.</li>
+<li id="r9">S. Gollapudi, N. Karia, V. Sivashankar, R. Krishnaswamy and others. Filtered-DiskANN: graph algorithms for approximate nearest neighbor search with filters. <i>The Web Conference (WWW)</i>, 2023.</li>
+<li id="r10">L. Patel, P. Kraft, C. Guestrin and M. Zaharia. ACORN: performant and predicate-agnostic search over vector embeddings and structured data. <i>Proceedings of the ACM on Management of Data</i> 2(3) (SIGMOD), 2024.</li>
+<li id="r11">J. Wang, X. Yi, R. Guo and others. Milvus: a purpose-built vector data management system. <i>SIGMOD</i>, 2021.</li>
+<li id="r12">Y. Zhang, S. Liu and J. Wang. Are there fundamental limitations in supporting vector data management in relational databases? A case study of PostgreSQL. <i>ICDE</i>, 2024.</li>
+<li id="r13">R. Weber, H.-J. Schek and S. Blott. A quantitative analysis and performance study for similarity-search methods in high-dimensional spaces. <i>VLDB</i>, 1998.</li>
+<li id="r14">J. Gao and C. Long. RaBitQ: quantizing high-dimensional vectors with a theoretical error bound for approximate nearest neighbor search. <i>Proceedings of the ACM on Management of Data</i> 2(3) (SIGMOD), 2024. arXiv:2405.12497.</li>
+<li id="r15">J. Gao and C. Long. High-dimensional approximate nearest neighbor search: with reliable and efficient distance comparison operations. <i>Proceedings of the ACM on Management of Data</i> 1(2) (SIGMOD), 2023. arXiv:2303.09855.</li>
+<li id="r16">N. J. Higham. <i>Accuracy and Stability of Numerical Algorithms</i>, 2nd edition. SIAM, 2002.</li>
 </ol>
 
 <section class="appendix">
