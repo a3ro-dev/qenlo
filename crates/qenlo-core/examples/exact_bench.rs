@@ -6,8 +6,9 @@
 //!   tput one client thread per hardware thread issuing queries concurrently, each scan
 //!        single-threaded (QPS)
 //!   batch every query in one search_batch call (all cores)
-//! Each mode first runs 20 untimed warm-up queries. The Python harness that drives the other
-//! systems sets its own warm-up, so compare modes across systems with that in mind.
+//! Each mode first runs 20 untimed warm-up queries, as the Python harness does for every other
+//! system, and then repeats the query set until at least MIN_S seconds (default 1.0) have passed.
+//! Recall is scored on the first pass.
 use qenlo_core::{CoreStore, ExactScan, Mutation, Predicate, TimestampRange};
 use std::time::Instant;
 
@@ -152,51 +153,66 @@ fn main() {
             }
             let (mut lat, mut hits, mut exact) = (Vec::new(), 0usize, 0usize);
             let mut results: Vec<(usize, Vec<qenlo_core::SearchHit>)> = Vec::with_capacity(nq);
+            let min_s: f64 = std::env::var("MIN_S").map_or(1.0, |v| v.parse().unwrap());
+            let mut done = 0usize;
             let t = Instant::now();
-            if mode == "batch" {
-                // One call with every query: Qenlo's batched exact search (all cores).
-                let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
-                results = out
-                    .into_iter()
-                    .enumerate()
-                    .map(|(qi, r)| (qi, r.hits))
-                    .collect();
-            } else if mode == "tput" {
-                let next = std::sync::atomic::AtomicUsize::new(0);
-                let res: Vec<Vec<(usize, Vec<qenlo_core::SearchHit>)>> = std::thread::scope(|s| {
-                    let hs: Vec<_> = (0..threads)
-                        .map(|_| {
-                            s.spawn(|| {
-                                let mut mine = Vec::new();
-                                loop {
-                                    let qi =
-                                        next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                    if qi >= nq {
-                                        break;
-                                    }
-                                    let r = store
-                                        .search_with_scan(
-                                            &query[qi * dim..(qi + 1) * dim],
-                                            &pred,
-                                            10,
-                                            scan,
-                                        )
-                                        .unwrap();
-                                    mine.push((qi, r.hits));
-                                }
-                                mine
-                            })
-                        })
+            loop {
+                let pass: Vec<(usize, Vec<qenlo_core::SearchHit>)>;
+                if mode == "batch" {
+                    // One call with every query: Qenlo's batched exact search (all cores).
+                    let out = store.search_batch(&query[..nq * dim], &pred, 10).unwrap();
+                    pass = out
+                        .into_iter()
+                        .enumerate()
+                        .map(|(qi, r)| (qi, r.hits))
                         .collect();
-                    hs.into_iter().map(|h| h.join().unwrap()).collect()
-                });
-                results = res.into_iter().flatten().collect();
-            } else {
-                for (qi, q) in query.chunks_exact(dim).take(nq).enumerate() {
-                    let s = Instant::now();
-                    let r = store.search_with_scan(q, &pred, 10, scan).unwrap();
-                    lat.push(s.elapsed().as_secs_f64() * 1e3);
-                    results.push((qi, r.hits));
+                } else if mode == "tput" {
+                    let next = std::sync::atomic::AtomicUsize::new(0);
+                    let res: Vec<Vec<(usize, Vec<qenlo_core::SearchHit>)>> =
+                        std::thread::scope(|s| {
+                            let hs: Vec<_> = (0..threads)
+                                .map(|_| {
+                                    s.spawn(|| {
+                                        let mut mine = Vec::new();
+                                        loop {
+                                            let qi = next
+                                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                            if qi >= nq {
+                                                break;
+                                            }
+                                            let r = store
+                                                .search_with_scan(
+                                                    &query[qi * dim..(qi + 1) * dim],
+                                                    &pred,
+                                                    10,
+                                                    scan,
+                                                )
+                                                .unwrap();
+                                            mine.push((qi, r.hits));
+                                        }
+                                        mine
+                                    })
+                                })
+                                .collect();
+                            hs.into_iter().map(|h| h.join().unwrap()).collect()
+                        });
+                    pass = res.into_iter().flatten().collect();
+                } else {
+                    let mut one = Vec::with_capacity(nq);
+                    for (qi, q) in query.chunks_exact(dim).take(nq).enumerate() {
+                        let s = Instant::now();
+                        let r = store.search_with_scan(q, &pred, 10, scan).unwrap();
+                        lat.push(s.elapsed().as_secs_f64() * 1e3);
+                        one.push((qi, r.hits));
+                    }
+                    pass = one;
+                }
+                if results.is_empty() {
+                    results = pass;
+                }
+                done += nq;
+                if t.elapsed().as_secs_f64() >= min_s {
+                    break;
                 }
             }
             // Recall is scored after the clock stops, as the Python harness does for other systems.
@@ -217,7 +233,7 @@ fn main() {
             println!(
                 "{{\"system\":\"{}\",\"scenario\":\"{name}\",\"eligible\":{eligible},\"mode\":\"{mode}\",\"qps\":{:.1},\"p50_ms\":{:.3},\"p99_ms\":{:.3},\"recall\":{:.4},\"exact_frac\":{:.4},\"ingest_s\":{ingest:.2}}}",
                 a[3],
-                nq as f64 / total,
+                done as f64 / total,
                 p(0.5),
                 p(0.99),
                 // With nothing eligible there is nothing to find: report full recall, not NaN.

@@ -2,7 +2,11 @@
 usage: exact_others.py <raw dir> <workload dir> <system> [max queries per scenario]
 Modes: 1t = one query at a time on one thread; tput = the engine's own best way to run all queries
 with 4 threads (FAISS: one batched call, which uses BLAS). Filters are the same predicates as Qenlo's.
-Ground truth and scoring are identical to exact_bench.rs."""
+Ground truth and scoring are identical to exact_bench.rs.
+Every system gets the same treatment (run r8 on): WARM untimed warm-up queries (default 20) before each
+timed (scenario, mode), and every timed loop repeats the query set until at least MIN_S seconds
+(default 1.0) have passed, so fast filters are not timed over a few milliseconds. Recall is scored
+on the first pass."""
 import json, sys, time, pathlib, os, tempfile, numpy as np
 raw, wl, system = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 maxq = int(sys.argv[4]) if len(sys.argv) > 4 else 10**9
@@ -36,6 +40,33 @@ def score(name, eligible, ids, dists):
         exact += int(len(d) == kk and all(ok) and np.all(np.abs(d - gd[i][:kk]) < 1e-5))
     return hits / (nq * kk), exact / nq
 
+WARM = int(os.environ.get("WARM", "20")); MIN_S = float(os.environ.get("MIN_S", "1.0"))
+
+def timed(call, qs):
+    """Single queries: call(q) -> (ids, dists). Returns qps, latencies (ms), ids and dists of the first pass."""
+    for q in qs[:WARM]: call(q)
+    lat, I, D, done = [], [], [], 0
+    T = time.perf_counter()
+    while True:
+        for q in qs:
+            t0 = time.perf_counter(); i, d = call(q); lat.append((time.perf_counter() - t0) * 1e3)
+            if done < len(qs): I.append(i); D.append(d)
+            done += 1
+        if time.perf_counter() - T >= MIN_S: break
+    return done / (time.perf_counter() - T), lat, I, D
+
+def timed_all(run):
+    """Whole query set in one go: run() -> (ids, dists) for every query. Repeated until MIN_S."""
+    run_warm = WARM > 0
+    if run_warm: run()
+    first, done = None, 0
+    T = time.perf_counter()
+    while True:
+        out = run(); done += nq
+        if first is None: first = out
+        if time.perf_counter() - T >= MIN_S: break
+    return done / (time.perf_counter() - T), first[0], first[1]
+
 def emit(name, eligible, mode, qps, lat, rec, ex, ingest, note=""):
     lat = sorted(lat)
     p = lambda f: lat[min(int(len(lat) * f), len(lat) - 1)] if lat else -1
@@ -55,28 +86,27 @@ if system == "faiss-flat":
         m = mask_of(s)
         sel = None if s["name"] == "none" else faiss.IDSelectorBitmap(np.packbits(m, bitorder="little"))
         params = faiss.SearchParameters(sel=sel) if sel is not None else None
-        faiss.omp_set_num_threads(1)
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Qn:
-            t0 = time.perf_counter(); d, i = idx.search(q[None], 10, params=params); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append(i[0]); D.append(1 - d[0])
-        tot = time.perf_counter() - T
-        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, r, e, ingest, "bitmap selector built once per scenario (not timed)")
+        def one(q):
+            d, i = idx.search(q[None], 10, params=params); return i[0], 1 - d[0]
+        for label, th, note in (("1t", 1, "one thread"), ("auto", 4, "one query at a time, 4 OpenMP threads")):
+            faiss.omp_set_num_threads(th)
+            qps, lat, I, D = timed(one, Qn)
+            r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], label, qps, lat, r, e, ingest, note + "; bitmap selector built once per scenario (not timed)")
         faiss.omp_set_num_threads(4)
-        T = time.perf_counter(); d, i = idx.search(Qn, 10, params=params); tot = time.perf_counter() - T
-        r, e = score(s["name"], s["eligible"], i, 1 - d); emit(s["name"], s["eligible"], "tput", nq / tot, [], r, e, ingest, "one batched call, 4 OpenMP threads")
+        def allq():
+            d, i = idx.search(Qn, 10, params=params); return i, 1 - d
+        qps, I, D = timed_all(allq)
+        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "tput", qps, [], r, e, ingest, "one batched call, 4 OpenMP threads")
 elif system == "numpy":
     ingest = 0.0
     for s in W["scenarios"]:
-        m = mask_of(s); lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Qn:
-            t0 = time.perf_counter(); idxs = np.nonzero(m)[0]; sims = Xn[idxs] @ q if s["name"] != "none" else Xn @ q
+        m = mask_of(s)
+        def one(q):
+            idxs = np.nonzero(m)[0]; sims = Xn[idxs] @ q if s["name"] != "none" else Xn @ q
             top = np.argpartition(-sims, 10)[:10] if len(sims) > 10 else np.arange(len(sims)); top = top[np.argsort(-sims[top])]
-            I.append((idxs[top] if s["name"] != "none" else top)); D.append(1 - sims[top]); lat.append((time.perf_counter() - t0) * 1e3)
-        tot = time.perf_counter() - T
-        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, r, e, ingest, "numpy fancy-index + matvec, OpenBLAS threads default")
+            return (idxs[top] if s["name"] != "none" else top), 1 - sims[top]
+        qps, lat, I, D = timed(one, Qn)
+        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, r, e, ingest, "numpy fancy-index + matvec, OpenBLAS threads default")
 elif system == "usearch-exact":
     from usearch.index import search as usearch_search, MetricKind
     ingest = 0.0
@@ -89,21 +119,20 @@ elif system == "usearch-exact":
             t0 = time.perf_counter(); keymap = np.flatnonzero(mask_of(s)); base = np.ascontiguousarray(Xn[keymap])
             note = f"eligible rows copied out first: {(time.perf_counter() - t0) * 1e3:.1f} ms, not in QPS"
         fix = (lambda k: k) if keymap is None else (lambda k: keymap[np.asarray(k, dtype=np.int64)])
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Qn:
-            t0 = time.perf_counter(); m = usearch_search(base, q, min(10, len(base)), MetricKind.Cos, exact=True, threads=1); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append(fix(m.keys)); D.append(m.distances)
-        tot = time.perf_counter() - T
-        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, r, e, ingest, note)
+        def one(q):
+            m = usearch_search(base, q, min(10, len(base)), MetricKind.Cos, exact=True, threads=1); return fix(m.keys), m.distances
+        qps, lat, I, D = timed(one, Qn)
+        r, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, r, e, ingest, note)
         # Batches of 100 queries: one call with every query allocates a full distance matrix and
         # runs out of memory on 1.18M rows.
-        T = time.perf_counter(); keys, dists = [], []
-        for b in range(0, nq, 100):
-            m = usearch_search(base, Qn[b:b+100], min(10, len(base)), MetricKind.Cos, exact=True, threads=4)
-            keys += [fix(k) for k in m.keys]; dists += list(m.distances)
-        tot = time.perf_counter() - T
-        r, e = score(s["name"], s["eligible"], keys, dists); emit(s["name"], s["eligible"], "tput", nq / tot, [], r, e, ingest, "batches of 100 queries, 4 threads; " + note)
+        def allq():
+            keys, dists = [], []
+            for b in range(0, nq, 100):
+                m = usearch_search(base, Qn[b:b+100], min(10, len(base)), MetricKind.Cos, exact=True, threads=4)
+                keys += [fix(k) for k in m.keys]; dists += list(m.distances)
+            return keys, dists
+        qps, keys, dists = timed_all(allq)
+        r, e = score(s["name"], s["eligible"], keys, dists); emit(s["name"], s["eligible"], "tput", qps, [], r, e, ingest, "batches of 100 queries, 4 threads; " + note)
 elif system == "qenlo-py":
     # Qenlo through its own Python SDK (ctypes over qenlo-ffi), so it pays a Python call per query
     # like every other system here. Same build as the Rust rows; one search() call per query.
@@ -116,16 +145,14 @@ elif system == "qenlo-py":
     ingest = time.perf_counter() - t
     for s in W["scenarios"]:
         f = Filter(user_id=None if s["user"] < 0 else int(s["user"]), timestamp_lower=int(s["ts_lo"]), timestamp_upper=int(s["ts_hi"]))
-        for q in Qn[:20]: col.search(q, f, 10)
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Q:
-            t0 = time.perf_counter(); r = col.search(q, f, 10); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append([x.id for x in r.results]); D.append([x.distance for x in r.results])
-        tot = time.perf_counter() - T
-        rep = r.report
+        last = {}
+        def one(q):
+            r = col.search(q, f, 10); last["r"] = r
+            return [x.id for x in r.results], [x.distance for x in r.results]
+        qps, lat, I, D = timed(one, Q)
+        rep = last["r"].report
         rr, e = score(s["name"], s["eligible"], I, D)
-        emit(s["name"], s["eligible"], "auto", nq / tot, lat, rr, e, ingest, f"python SDK, one call per query; engine reports {rep.algorithm} / {rep.actual_backend}")
+        emit(s["name"], s["eligible"], "auto", qps, lat, rr, e, ingest, f"python SDK, one call per query; engine reports {rep.algorithm} / {rep.actual_backend}")
 elif system == "lancedb":
     import lancedb, pyarrow as pa
     d = tempfile.mkdtemp(); db = lancedb.connect(d)
@@ -135,16 +162,12 @@ elif system == "lancedb":
     ingest = time.perf_counter() - t
     for s in W["scenarios"]:
         where = None if s["name"] == "none" else (f"ts >= {s['ts_lo']} AND ts < {s['ts_hi']}" + (f" AND user = {s['user']}" if s["user"] >= 0 else ""))
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Q:
-            t0 = time.perf_counter()
+        def one(q):
             qb = tbl.search(q).distance_type("cosine").limit(10).select(["id"])
             if where: qb = qb.where(where, prefilter=True)
-            r = qb.to_arrow(); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append(r["id"].to_numpy()); D.append(r["_distance"].to_numpy())
-        tot = time.perf_counter() - T
-        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, rr, e, ingest, "no vector index (brute force), prefilter, default threads")
+            r = qb.to_arrow(); return r["id"].to_numpy(), r["_distance"].to_numpy()
+        qps, lat, I, D = timed(one, Q)
+        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, rr, e, ingest, "no vector index (brute force), prefilter, default threads")
 elif system == "sqlite-vec":
     import sqlite3, sqlite_vec
     con = sqlite3.connect(":memory:"); con.enable_load_extension(True); sqlite_vec.load(con)
@@ -155,13 +178,10 @@ elif system == "sqlite-vec":
     for s in W["scenarios"]:
         cond = "" if s["name"] == "none" else (f" and ts >= {s['ts_lo']} and ts < {s['ts_hi']}" + (f" and user = {s['user']}" if s["user"] >= 0 else ""))
         sql = f"select id, distance from v where embedding match ? and k = 10{cond}"
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Q:
-            t0 = time.perf_counter(); rows = con.execute(sql, (q.tobytes(),)).fetchall(); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append([r[0] for r in rows]); D.append([r[1] for r in rows])
-        tot = time.perf_counter() - T
-        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, rr, e, ingest, "vec0 with metadata columns")
+        def one(q):
+            rows = con.execute(sql, (q.tobytes(),)).fetchall(); return [r[0] for r in rows], [r[1] for r in rows]
+        qps, lat, I, D = timed(one, Q)
+        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, rr, e, ingest, "vec0 with metadata columns")
 elif system == "duckdb":
     import duckdb, pyarrow as pa
     con = duckdb.connect(); con.execute("set threads=1")
@@ -171,13 +191,10 @@ elif system == "duckdb":
     for s in W["scenarios"]:
         cond = "" if s["name"] == "none" else (f"where ts >= {s['ts_lo']} and ts < {s['ts_hi']}" + (f" and user = {s['user']}" if s["user"] >= 0 else ""))
         sql = f"select id, array_cosine_distance(v, ?::FLOAT[{dim}]) d from t {cond} order by d limit 10"
-        lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Qn:
-            t0 = time.perf_counter(); rows = con.execute(sql, [q.tolist()]).fetchall(); lat.append((time.perf_counter() - t0) * 1e3)
-            I.append([r[0] for r in rows]); D.append([r[1] for r in rows])
-        tot = time.perf_counter() - T
-        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, rr, e, ingest, "SQL brute force, 1 thread")
+        def one(q):
+            rows = con.execute(sql, [q.tolist()]).fetchall(); return [r[0] for r in rows], [r[1] for r in rows]
+        qps, lat, I, D = timed(one, Qn)
+        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, rr, e, ingest, "SQL brute force, 1 thread")
 elif system == "qdrant-grpc":
     from qdrant_client import QdrantClient, models as qm
     c = QdrantClient(host="127.0.0.1", grpc_port=6334, prefer_grpc=True, timeout=600)
@@ -201,22 +218,21 @@ elif system == "qdrant-grpc":
         if s["user"] >= 0: must.append(qm.FieldCondition(key="user", match=qm.MatchValue(value=s["user"])))
         return qm.Filter(must=must)
     for s in W["scenarios"]:
-        f = flt(s); lat, I, D = [], [], []
-        T = time.perf_counter()
-        for q in Q:
-            t0 = time.perf_counter()
+        f = flt(s)
+        def one(q):
             r = c.query_points(name, query=q.tolist(), limit=10, search_params=sp, query_filter=f, with_payload=False).points
-            lat.append((time.perf_counter() - t0) * 1e3)
-            I.append([p.id for p in r]); D.append([1 - p.score for p in r])
-        tot = time.perf_counter() - T
-        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", nq / tot, lat, rr, e, ingest, "gRPC, one request at a time; server uses its own threads")
-        T = time.perf_counter(); I, D = [], []
-        for b in range(0, nq, 64):
-            reqs = [qm.QueryRequest(query=q.tolist(), limit=10, params=sp, filter=f, with_payload=False) for q in Q[b:b+64]]
-            for res in c.query_batch_points(name, reqs):
-                I.append([p.id for p in res.points]); D.append([1 - p.score for p in res.points])
-        tot = time.perf_counter() - T
-        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "tput", nq / tot, [], rr, e, ingest, "gRPC batch of 64 queries per request")
+            return [p.id for p in r], [1 - p.score for p in r]
+        qps, lat, I, D = timed(one, Q)
+        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "1t", qps, lat, rr, e, ingest, "gRPC, one request at a time; server uses its own threads")
+        def allq():
+            I, D = [], []
+            for b in range(0, nq, 64):
+                reqs = [qm.QueryRequest(query=q.tolist(), limit=10, params=sp, filter=f, with_payload=False) for q in Q[b:b+64]]
+                for res in c.query_batch_points(name, reqs):
+                    I.append([p.id for p in res.points]); D.append([1 - p.score for p in res.points])
+            return I, D
+        qps, I, D = timed_all(allq)
+        rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "tput", qps, [], rr, e, ingest, "gRPC batch of 64 queries per request")
 elif system == "qdrant-edge":
     # Qdrant Edge (qdrant-edge-py): Qdrant's in-process engine, no server. Tuned per Qdrant's docs
     # for exact filtered search: payload kept in RAM, integer payload indexes on both filter
@@ -248,20 +264,20 @@ elif system == "qdrant-edge":
                                with_payload=False, with_vector=False)
     def run(label, note):
         for s in W["scenarios"]:
-            f = flt(s); lat, I, D = [], [], []
-            T = time.perf_counter()
-            for q in Q:
-                t0 = time.perf_counter(); r = shard.query(req(q, f)); lat.append((time.perf_counter() - t0) * 1e3)
-                I.append([p.id for p in r]); D.append([1 - p.score for p in r])
-            tot = time.perf_counter() - T
-            rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], label, nq / tot, lat, rr, e, ingest, note)
+            f = flt(s)
+            def one(q):
+                r = shard.query(req(q, f)); return [p.id for p in r], [1 - p.score for p in r]
+            qps, lat, I, D = timed(one, Q)
+            rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], label, qps, lat, rr, e, ingest, note)
             if label == "auto":
-                T = time.perf_counter(); I, D = [], []
-                for b in range(0, nq, 64):
-                    for res in shard.query_batch(qe.QueryBatchRequest([req(q, f) for q in Q[b:b+64]])):
-                        I.append([p.id for p in res]); D.append([1 - p.score for p in res])
-                tot = time.perf_counter() - T
-                rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "batch", nq / tot, [], rr, e, ingest, "query_batch of 64, default search threads")
+                def allq():
+                    I, D = [], []
+                    for b in range(0, nq, 64):
+                        for res in shard.query_batch(qe.QueryBatchRequest([req(q, f) for q in Q[b:b+64]])):
+                            I.append([p.id for p in res]); D.append([1 - p.score for p in res])
+                    return I, D
+                qps, I, D = timed_all(allq)
+                rr, e = score(s["name"], s["eligible"], I, D); emit(s["name"], s["eligible"], "batch", qps, [], rr, e, ingest, "query_batch of 64, default search threads")
     run("auto", "in-process, default search threads (one per CPU), one query at a time")
     shard.close()
     shard = qe.EdgeShard.load(d, config(1))

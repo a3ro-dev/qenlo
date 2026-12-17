@@ -6,23 +6,28 @@
    "mode": "1t",
    "eligible": 289761,
    "qenlo": [
-    273.5,
-    295.0
+    104.2,
+    189.4
    ],
+   "qenlo_med": 108.4,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "numpy-1thread",
-    "qps": 45.8,
+    "qps": 36.7,
+    "lo": 33.5,
+    "hi": 37.9,
     "one_core": false
    },
-   "lead": 5.971615720524018,
+   "lead": 2.9536784741144415,
    "others": {
-    "faiss-flat": 38.1,
-    "usearch-exact": 13.4,
-    "numpy-1thread": 45.8,
-    "qdrant-edge": 30.4,
-    "sqlite-vec": 9.7,
-    "lancedb": 3.9
+    "faiss-flat": 33.8,
+    "usearch-exact": 11.9,
+    "numpy-1thread": 36.7,
+    "qdrant-edge": 28.7,
+    "lancedb": 3.2,
+    "sqlite-vec": 8.9,
+    "duckdb": 6.0
    },
    "one_core": []
   },
@@ -32,34 +37,40 @@
    "mode": "all",
    "eligible": 289761,
    "qenlo": [
-    647.2,
-    654.5
+    324.7,
+    460.6
    ],
+   "qenlo_med": 342.4,
    "qenlo_py": [
-    555.2,
-    598.2
+    367.7,
+    405.5
    ],
+   "qenlo_py_med": 391.3,
    "rival": {
-    "system": "qdrant-grpc",
-    "qps": 48.9,
+    "system": "faiss-flat",
+    "qps": 55.3,
+    "lo": 53.0,
+    "hi": 59.9,
     "one_core": false
    },
-   "lead": 13.23517382413088,
+   "lead": 6.191681735985533,
    "others": {
-    "qdrant-edge": 30.8,
-    "qdrant-grpc": 48.9,
-    "faiss-flat": 38.1,
-    "usearch-exact": 13.4,
-    "numpy-1thread": 45.8,
-    "sqlite-vec": 9.7,
-    "lancedb": 3.9
+    "faiss-flat": 55.3,
+    "usearch-exact": 11.9,
+    "numpy-1thread": 36.7,
+    "qdrant-edge": 28.7,
+    "qdrant-grpc": 47.5,
+    "lancedb": 3.2,
+    "sqlite-vec": 8.9,
+    "duckdb": 6.0
    },
    "one_core": [
-    "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -68,21 +79,25 @@
    "mode": "tput",
    "eligible": 289761,
    "qenlo": [
-    3860.0,
-    4094.8
+    1921.4,
+    3363.6
    ],
+   "qenlo_med": 2906.1,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "faiss-flat",
-    "qps": 766.2,
+    "qps": 750.2,
+    "lo": 697.1,
+    "hi": 760.1,
     "one_core": false
    },
-   "lead": 5.037849125554685,
+   "lead": 3.873766995467875,
    "others": {
-    "faiss-flat": 766.2,
-    "usearch-exact": 108.9,
-    "qdrant-edge": 110.0,
-    "qdrant-grpc": 327.3
+    "faiss-flat": 750.2,
+    "usearch-exact": 114.2,
+    "qdrant-edge": 97.9,
+    "qdrant-grpc": 305.8
    },
    "one_core": []
   },
@@ -92,23 +107,28 @@
    "mode": "1t",
    "eligible": 144880,
    "qenlo": [
-    311.9,
-    318.3
+    184.1,
+    312.6
    ],
+   "qenlo_med": 190.7,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "faiss-flat",
-    "qps": 58.3,
+    "qps": 47.0,
+    "lo": 45.7,
+    "hi": 51.8,
     "one_core": false
    },
-   "lead": 5.349914236706689,
+   "lead": 4.057446808510638,
    "others": {
-    "faiss-flat": 58.3,
-    "usearch-exact": 27.9,
-    "numpy-1thread": 17.5,
-    "qdrant-edge": 34.3,
-    "sqlite-vec": 11.6,
-    "lancedb": 3.2
+    "faiss-flat": 47.0,
+    "usearch-exact": 24.2,
+    "numpy-1thread": 14.7,
+    "qdrant-edge": 29.5,
+    "lancedb": 3.0,
+    "sqlite-vec": 10.8,
+    "duckdb": 6.5
    },
    "one_core": []
   },
@@ -118,35 +138,40 @@
    "mode": "all",
    "eligible": 144880,
    "qenlo": [
-    741.3,
-    762.1
+    475.5,
+    574.6
    ],
+   "qenlo_med": 511.2,
    "qenlo_py": [
-    683.9,
-    713.9
+    452.4,
+    546.8
    ],
+   "qenlo_py_med": 463.4,
    "rival": {
-    "system": "qdrant-grpc",
-    "qps": 61.6,
+    "system": "faiss-flat",
+    "qps": 48.7,
+    "lo": 48.3,
+    "hi": 51.8,
     "one_core": false
    },
-   "lead": 12.034090909090908,
+   "lead": 10.496919917864476,
    "others": {
-    "qdrant-edge": 34.3,
-    "qdrant-grpc": 61.6,
-    "faiss-flat": 58.3,
-    "usearch-exact": 27.9,
-    "numpy-1thread": 17.5,
-    "sqlite-vec": 11.6,
-    "lancedb": 3.2
+    "faiss-flat": 48.7,
+    "usearch-exact": 24.2,
+    "numpy-1thread": 14.7,
+    "qdrant-edge": 29.5,
+    "qdrant-grpc": 47.1,
+    "lancedb": 3.0,
+    "sqlite-vec": 10.8,
+    "duckdb": 6.5
    },
    "one_core": [
-    "qdrant-edge",
-    "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -155,21 +180,25 @@
    "mode": "tput",
    "eligible": 144880,
    "qenlo": [
-    3804.3,
-    3954.0
+    2549.6,
+    3512.8
    ],
+   "qenlo_med": 2839.2,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "qdrant-grpc",
-    "qps": 491.4,
+    "qps": 421.0,
+    "lo": 334.3,
+    "hi": 463.0,
     "one_core": false
    },
-   "lead": 7.741758241758243,
+   "lead": 6.743942992874109,
    "others": {
-    "faiss-flat": 288.8,
-    "usearch-exact": 231.1,
-    "qdrant-edge": 193.0,
-    "qdrant-grpc": 491.4
+    "faiss-flat": 233.4,
+    "usearch-exact": 218.9,
+    "qdrant-edge": 166.6,
+    "qdrant-grpc": 421.0
    },
    "one_core": []
   },
@@ -179,23 +208,28 @@
    "mode": "1t",
    "eligible": 28976,
    "qenlo": [
-    818.1,
-    876.8
+    727.0,
+    809.2
    ],
+   "qenlo_med": 793.6,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "faiss-flat",
-    "qps": 276.9,
+    "qps": 286.0,
+    "lo": 185.9,
+    "hi": 292.9,
     "one_core": false
    },
-   "lead": 2.954496208017335,
+   "lead": 2.774825174825175,
    "others": {
-    "faiss-flat": 276.9,
-    "usearch-exact": 191.1,
-    "numpy-1thread": 178.9,
-    "qdrant-edge": 258.4,
-    "sqlite-vec": 16.9,
-    "lancedb": 3.5
+    "faiss-flat": 286.0,
+    "usearch-exact": 117.8,
+    "numpy-1thread": 117.6,
+    "qdrant-edge": 244.1,
+    "lancedb": 3.4,
+    "sqlite-vec": 15.7,
+    "duckdb": 12.7
    },
    "one_core": []
   },
@@ -205,35 +239,41 @@
    "mode": "all",
    "eligible": 28976,
    "qenlo": [
-    1131.4,
-    1218.5
+    751.5,
+    926.7
    ],
+   "qenlo_med": 890.4,
    "qenlo_py": [
-    1060.6,
-    1075.4
+    647.9,
+    796.1
    ],
+   "qenlo_py_med": 736.3,
    "rival": {
     "system": "faiss-flat",
-    "qps": 276.9,
+    "qps": 292.9,
+    "lo": 202.7,
+    "hi": 296.9,
     "one_core": true
    },
-   "lead": 4.085951607078369,
+   "lead": 3.0399453738477296,
    "others": {
-    "qdrant-edge": 258.4,
-    "qdrant-grpc": 252.8,
-    "faiss-flat": 276.9,
-    "usearch-exact": 191.1,
-    "numpy-1thread": 178.9,
-    "sqlite-vec": 16.9,
-    "lancedb": 3.5
+    "faiss-flat": 292.9,
+    "usearch-exact": 117.8,
+    "numpy-1thread": 117.6,
+    "qdrant-edge": 244.1,
+    "qdrant-grpc": 186.3,
+    "lancedb": 3.4,
+    "sqlite-vec": 15.7,
+    "duckdb": 12.7
    },
    "one_core": [
-    "qdrant-edge",
     "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -242,21 +282,25 @@
    "mode": "tput",
    "eligible": 28976,
    "qenlo": [
-    10800.0,
-    11279.3
+    7473.4,
+    9648.7
    ],
+   "qenlo_med": 7685.5,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
-    "system": "qdrant-grpc",
-    "qps": 1533.9,
+    "system": "faiss-flat",
+    "qps": 1271.6,
+    "lo": 1209.2,
+    "hi": 1275.4,
     "one_core": false
    },
-   "lead": 7.040876197926853,
+   "lead": 6.043960364894621,
    "others": {
-    "faiss-flat": 1146.2,
-    "usearch-exact": 1095.6,
-    "qdrant-edge": 882.3,
-    "qdrant-grpc": 1533.9
+    "faiss-flat": 1271.6,
+    "usearch-exact": 925.9,
+    "qdrant-edge": 869.6,
+    "qdrant-grpc": 1129.1
    },
    "one_core": []
   },
@@ -266,23 +310,28 @@
    "mode": "1t",
    "eligible": 2897,
    "qenlo": [
-    8450.3,
-    8692.5
+    6813.9,
+    7618.5
    ],
+   "qenlo_med": 7386.2,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "qdrant-edge",
-    "qps": 2009.9,
+    "qps": 1934.0,
+    "lo": 1525.8,
+    "hi": 2198.9,
     "one_core": false
    },
-   "lead": 4.204338524304691,
+   "lead": 3.819131334022751,
    "others": {
-    "faiss-flat": 876.2,
-    "usearch-exact": 1652.9,
-    "numpy-1thread": 1526.3,
-    "qdrant-edge": 2009.9,
-    "sqlite-vec": 20.7,
-    "lancedb": 3.7
+    "faiss-flat": 813.8,
+    "usearch-exact": 1505.1,
+    "numpy-1thread": 1416.5,
+    "qdrant-edge": 1934.0,
+    "lancedb": 3.3,
+    "sqlite-vec": 19.2,
+    "duckdb": 162.4
    },
    "one_core": []
   },
@@ -292,35 +341,40 @@
    "mode": "all",
    "eligible": 2897,
    "qenlo": [
-    8742.3,
-    8826.5
+    7386.2,
+    7761.3
    ],
+   "qenlo_med": 7513.7,
    "qenlo_py": [
-    5193.4,
-    5459.2
+    3787.2,
+    4170.5
    ],
+   "qenlo_py_med": 3959.4,
    "rival": {
     "system": "qdrant-edge",
-    "qps": 2009.9,
+    "qps": 1934.0,
+    "lo": 1525.8,
+    "hi": 2198.9,
     "one_core": true
    },
-   "lead": 4.349619384048957,
+   "lead": 3.8850568769389864,
    "others": {
-    "qdrant-edge": 2009.9,
-    "qdrant-grpc": 556.7,
-    "faiss-flat": 876.2,
-    "usearch-exact": 1652.9,
-    "numpy-1thread": 1526.3,
-    "sqlite-vec": 20.7,
-    "lancedb": 3.7
+    "faiss-flat": 838.6,
+    "usearch-exact": 1505.1,
+    "numpy-1thread": 1416.5,
+    "qdrant-edge": 1934.0,
+    "qdrant-grpc": 398.8,
+    "lancedb": 3.3,
+    "sqlite-vec": 19.2,
+    "duckdb": 162.4
    },
    "one_core": [
-    "qdrant-edge",
-    "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -329,21 +383,25 @@
    "mode": "tput",
    "eligible": 2897,
    "qenlo": [
-    54147.7,
-    61021.5
+    36709.8,
+    38252.9
    ],
+   "qenlo_med": 37274.7,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 12961.8,
+    "qps": 10576.7,
+    "lo": 10451.6,
+    "hi": 11567.9,
     "one_core": false
    },
-   "lead": 4.177483065623601,
+   "lead": 3.524227783713256,
    "others": {
-    "faiss-flat": 3289.0,
-    "usearch-exact": 12961.8,
-    "qdrant-edge": 7676.8,
-    "qdrant-grpc": 3354.9
+    "faiss-flat": 3309.4,
+    "usearch-exact": 10576.7,
+    "qdrant-edge": 7004.8,
+    "qdrant-grpc": 2635.9
    },
    "one_core": []
   },
@@ -353,23 +411,28 @@
    "mode": "1t",
    "eligible": 290,
    "qenlo": [
-    76402.9,
-    79497.1
+    60549.5,
+    67861.6
    ],
+   "qenlo_med": 60990.0,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "qdrant-edge",
-    "qps": 20987.9,
+    "qps": 17263.6,
+    "lo": 15756.4,
+    "hi": 20176.5,
     "one_core": false
    },
-   "lead": 3.6403308573034936,
+   "lead": 3.5328668412150424,
    "others": {
-    "faiss-flat": 1312.6,
-    "usearch-exact": 16880.6,
-    "numpy-1thread": 11853.1,
-    "qdrant-edge": 20987.9,
-    "sqlite-vec": 23.3,
-    "lancedb": 3.7
+    "faiss-flat": 1260.1,
+    "usearch-exact": 15613.0,
+    "numpy-1thread": 10636.1,
+    "qdrant-edge": 17263.6,
+    "lancedb": 3.6,
+    "sqlite-vec": 22.0,
+    "duckdb": 279.3
    },
    "one_core": []
   },
@@ -379,35 +442,41 @@
    "mode": "all",
    "eligible": 290,
    "qenlo": [
-    82086.0,
-    83973.9
+    67909.1,
+    75650.9
    ],
+   "qenlo_med": 72910.3,
    "qenlo_py": [
-    30864.7,
-    31392.1
+    22389.7,
+    26165.3
    ],
+   "qenlo_py_med": 23688.6,
    "rival": {
     "system": "qdrant-edge",
-    "qps": 20987.9,
+    "qps": 17263.6,
+    "lo": 15756.4,
+    "hi": 20176.5,
     "one_core": true
    },
-   "lead": 3.911110687586657,
+   "lead": 4.2233543409254155,
    "others": {
-    "qdrant-edge": 20987.9,
-    "qdrant-grpc": 715.3,
-    "faiss-flat": 1312.6,
-    "usearch-exact": 16880.6,
-    "numpy-1thread": 11853.1,
-    "sqlite-vec": 23.3,
-    "lancedb": 3.7
+    "faiss-flat": 1271.0,
+    "usearch-exact": 15613.0,
+    "numpy-1thread": 10636.1,
+    "qdrant-edge": 17263.6,
+    "qdrant-grpc": 487.9,
+    "lancedb": 3.6,
+    "sqlite-vec": 22.0,
+    "duckdb": 279.3
    },
    "one_core": [
-    "qdrant-edge",
     "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -416,21 +485,25 @@
    "mode": "tput",
    "eligible": 290,
    "qenlo": [
-    313898.2,
-    327242.7
+    158825.2,
+    217798.0
    ],
+   "qenlo_med": 196001.4,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 114634.1,
+    "qps": 63337.2,
+    "lo": 58671.3,
+    "hi": 63653.0,
     "one_core": false
    },
-   "lead": 2.738262000574,
+   "lead": 3.0945700157253557,
    "others": {
-    "faiss-flat": 3585.1,
-    "usearch-exact": 114634.1,
-    "qdrant-edge": 32862.9,
-    "qdrant-grpc": 3461.6
+    "faiss-flat": 4354.1,
+    "usearch-exact": 63337.2,
+    "qdrant-edge": 27070.3,
+    "qdrant-grpc": 2769.6
    },
    "one_core": []
   },
@@ -440,23 +513,28 @@
    "mode": "1t",
    "eligible": 152,
    "qenlo": [
-    118340.1,
-    134272.7
+    92298.8,
+    95417.5
    ],
+   "qenlo_med": 92500.1,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 27879.7,
+    "qps": 25223.9,
+    "lo": 20792.9,
+    "hi": 25940.8,
     "one_core": false
    },
-   "lead": 4.244669060284006,
+   "lead": 3.6671609069176454,
    "others": {
-    "faiss-flat": 1800.4,
-    "usearch-exact": 27879.7,
-    "numpy-1thread": 15606.9,
-    "qdrant-edge": 25560.4,
-    "sqlite-vec": 24.7,
-    "lancedb": 3.7
+    "faiss-flat": 1268.6,
+    "usearch-exact": 25223.9,
+    "numpy-1thread": 15921.0,
+    "qdrant-edge": 24267.0,
+    "lancedb": 3.5,
+    "sqlite-vec": 21.4,
+    "duckdb": 253.5
    },
    "one_core": []
   },
@@ -466,35 +544,41 @@
    "mode": "all",
    "eligible": 152,
    "qenlo": [
-    132753.2,
-    151560.4
+    100155.4,
+    108980.1
    ],
+   "qenlo_med": 107749.6,
    "qenlo_py": [
-    37612.4,
-    38829.1
+    29533.2,
+    30929.2
    ],
+   "qenlo_py_med": 30172.1,
    "rival": {
     "system": "usearch-exact",
-    "qps": 27879.7,
+    "qps": 25223.9,
+    "lo": 20792.9,
+    "hi": 25940.8,
     "one_core": true
    },
-   "lead": 4.761643776654699,
+   "lead": 4.271726418198613,
    "others": {
-    "qdrant-edge": 25560.4,
-    "qdrant-grpc": 644.5,
-    "faiss-flat": 1800.4,
-    "usearch-exact": 27879.7,
-    "numpy-1thread": 15606.9,
-    "sqlite-vec": 24.7,
-    "lancedb": 3.7
+    "faiss-flat": 1309.7,
+    "usearch-exact": 25223.9,
+    "numpy-1thread": 15921.0,
+    "qdrant-edge": 24267.0,
+    "qdrant-grpc": 527.7,
+    "lancedb": 3.5,
+    "sqlite-vec": 21.4,
+    "duckdb": 253.5
    },
    "one_core": [
-    "qdrant-edge",
     "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
     "sqlite-vec",
-    "lancedb"
+    "duckdb"
    ]
   },
   {
@@ -503,21 +587,25 @@
    "mode": "tput",
    "eligible": 152,
    "qenlo": [
-    402840.3,
-    438613.6
+    251567.1,
+    317590.6
    ],
+   "qenlo_med": 286693.7,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 206866.6,
+    "qps": 103855.1,
+    "lo": 91300.2,
+    "hi": 107386.3,
     "one_core": false
    },
-   "lead": 1.9473433604071415,
+   "lead": 2.760516334777974,
    "others": {
-    "faiss-flat": 5169.1,
-    "usearch-exact": 206866.6,
-    "qdrant-edge": 35835.0,
-    "qdrant-grpc": 3462.0
+    "faiss-flat": 4702.4,
+    "usearch-exact": 103855.1,
+    "qdrant-edge": 31244.4,
+    "qdrant-grpc": 2987.4
    },
    "one_core": []
   },
@@ -527,24 +615,28 @@
    "mode": "1t",
    "eligible": 1183514,
    "qenlo": [
-    49.1,
-    55.2
+    40.2,
+    43.0
    ],
+   "qenlo_med": 42.1,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
-    "system": "numpy-1thread",
-    "qps": 20.2,
+    "system": "faiss-flat",
+    "qps": 23.3,
+    "lo": 21.6,
+    "hi": 24.9,
     "one_core": false
    },
-   "lead": 2.4306930693069306,
+   "lead": 1.8068669527896997,
    "others": {
-    "faiss-flat": 17.3,
-    "usearch-exact": 6.2,
-    "numpy-1thread": 20.2,
-    "qdrant-edge": 14.0,
-    "duckdb": 4.6,
-    "sqlite-vec": 5.8,
-    "lancedb": 2.6
+    "faiss-flat": 23.3,
+    "usearch-exact": 5.2,
+    "numpy-1thread": 18.3,
+    "qdrant-edge": 13.5,
+    "lancedb": 2.5,
+    "sqlite-vec": 5.5,
+    "duckdb": 4.4
    },
    "one_core": []
   },
@@ -554,330 +646,370 @@
    "mode": "all",
    "eligible": 1183514,
    "qenlo": [
-    189.5,
-    191.1
+    92.5,
+    105.0
    ],
+   "qenlo_med": 100.8,
    "qenlo_py": [
-    190.4,
-    190.8
+    78.8,
+    90.6
    ],
+   "qenlo_py_med": 81.5,
    "rival": {
-    "system": "qdrant-grpc",
-    "qps": 23.9,
+    "system": "faiss-flat",
+    "qps": 40.1,
+    "lo": 32.8,
+    "hi": 43.8,
     "one_core": false
    },
-   "lead": 7.92887029288703,
+   "lead": 2.5137157107231918,
    "others": {
-    "qdrant-edge": 14.0,
-    "qdrant-grpc": 23.9,
-    "faiss-flat": 17.3,
-    "usearch-exact": 6.2,
-    "numpy-1thread": 20.2,
-    "duckdb": 4.6,
-    "sqlite-vec": 5.8,
-    "lancedb": 2.6
+    "faiss-flat": 40.1,
+    "usearch-exact": 5.2,
+    "numpy-1thread": 18.3,
+    "qdrant-edge": 13.5,
+    "qdrant-grpc": 23.7,
+    "lancedb": 2.5,
+    "sqlite-vec": 5.5,
+    "duckdb": 4.4
    },
    "one_core": [
+    "usearch-exact",
+    "numpy-1thread",
+    "lancedb",
+    "sqlite-vec",
+    "duckdb"
+   ]
+  },
+  {
+   "dataset": "glove",
+   "filter": "none",
+   "mode": "tput",
+   "eligible": 1183514,
+   "qenlo": [
+    1488.0,
+    1559.2
+   ],
+   "qenlo_med": 1554.6,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "faiss-flat",
+    "qps": 418.2,
+    "lo": 335.2,
+    "hi": 453.7,
+    "one_core": false
+   },
+   "lead": 3.7173601147776183,
+   "others": {
+    "faiss-flat": 418.2,
+    "usearch-exact": 31.4,
+    "qdrant-edge": 32.0,
+    "qdrant-grpc": 119.2
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts50",
+   "mode": "1t",
+   "eligible": 591757,
+   "qenlo": [
+    47.5,
+    49.5
+   ],
+   "qenlo_med": 48.5,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "faiss-flat",
+    "qps": 19.9,
+    "lo": 19.1,
+    "hi": 21.3,
+    "one_core": false
+   },
+   "lead": 2.4371859296482414,
+   "others": {
+    "faiss-flat": 19.9,
+    "usearch-exact": 10.3,
+    "numpy-1thread": 8.2,
+    "qdrant-edge": 9.4,
+    "lancedb": 2.1,
+    "sqlite-vec": 5.5,
+    "duckdb": 4.5
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts50",
+   "mode": "all",
+   "eligible": 591757,
+   "qenlo": [
+    99.4,
+    112.0
+   ],
+   "qenlo_med": 104.5,
+   "qenlo_py": [
+    94.6,
+    110.0
+   ],
+   "qenlo_py_med": 102.2,
+   "rival": {
+    "system": "faiss-flat",
+    "qps": 20.5,
+    "lo": 19.9,
+    "hi": 21.3,
+    "one_core": false
+   },
+   "lead": 5.097560975609756,
+   "others": {
+    "faiss-flat": 20.5,
+    "usearch-exact": 10.3,
+    "numpy-1thread": 8.2,
+    "qdrant-edge": 9.4,
+    "qdrant-grpc": 17.2,
+    "lancedb": 2.1,
+    "sqlite-vec": 5.5,
+    "duckdb": 4.5
+   },
+   "one_core": [
+    "usearch-exact",
+    "numpy-1thread",
     "qdrant-edge",
+    "lancedb",
+    "sqlite-vec",
+    "duckdb"
+   ]
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts50",
+   "mode": "tput",
+   "eligible": 591757,
+   "qenlo": [
+    1421.4,
+    1551.2
+   ],
+   "qenlo_med": 1424.0,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "qdrant-grpc",
+    "qps": 169.2,
+    "lo": 165.8,
+    "hi": 171.2,
+    "one_core": false
+   },
+   "lead": 8.416075650118204,
+   "others": {
+    "faiss-flat": 80.1,
+    "usearch-exact": 67.4,
+    "qdrant-edge": 59.5,
+    "qdrant-grpc": 169.2
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts10",
+   "mode": "1t",
+   "eligible": 118351,
+   "qenlo": [
+    84.2,
+    94.0
+   ],
+   "qenlo_med": 93.1,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "usearch-exact",
+    "qps": 53.3,
+    "lo": 49.2,
+    "hi": 54.3,
+    "one_core": false
+   },
+   "lead": 1.74671669793621,
+   "others": {
+    "faiss-flat": 45.6,
+    "usearch-exact": 53.3,
+    "numpy-1thread": 32.1,
+    "qdrant-edge": 48.9,
+    "lancedb": 2.4,
+    "sqlite-vec": 7.2,
+    "duckdb": 9.1
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts10",
+   "mode": "all",
+   "eligible": 118351,
+   "qenlo": [
+    177.7,
+    275.7
+   ],
+   "qenlo_med": 255.9,
+   "qenlo_py": [
+    173.3,
+    267.9
+   ],
+   "qenlo_py_med": 238.1,
+   "rival": {
+    "system": "qdrant-grpc",
+    "qps": 77.0,
+    "lo": 63.6,
+    "hi": 78.6,
+    "one_core": false
+   },
+   "lead": 3.3233766233766233,
+   "others": {
+    "faiss-flat": 46.5,
+    "usearch-exact": 53.3,
+    "numpy-1thread": 32.1,
+    "qdrant-edge": 48.9,
+    "qdrant-grpc": 77.0,
+    "lancedb": 2.4,
+    "sqlite-vec": 7.2,
+    "duckdb": 9.1
+   },
+   "one_core": [
+    "usearch-exact",
+    "numpy-1thread",
+    "qdrant-edge",
+    "lancedb",
+    "sqlite-vec",
+    "duckdb"
+   ]
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts10",
+   "mode": "tput",
+   "eligible": 118351,
+   "qenlo": [
+    2321.1,
+    3536.1
+   ],
+   "qenlo_med": 3524.5,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "qdrant-grpc",
+    "qps": 708.4,
+    "lo": 632.3,
+    "hi": 722.0,
+    "one_core": false
+   },
+   "lead": 4.975296442687747,
+   "others": {
+    "faiss-flat": 210.5,
+    "usearch-exact": 384.7,
+    "qdrant-edge": 289.2,
+    "qdrant-grpc": 708.4
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts1",
+   "mode": "1t",
+   "eligible": 11835,
+   "qenlo": [
+    1194.3,
+    1316.7
+   ],
+   "qenlo_med": 1269.7,
+   "qenlo_py": null,
+   "qenlo_py_med": null,
+   "rival": {
+    "system": "qdrant-edge",
+    "qps": 736.9,
+    "lo": 725.4,
+    "hi": 753.6,
+    "one_core": false
+   },
+   "lead": 1.7230289048717602,
+   "others": {
+    "faiss-flat": 225.6,
+    "usearch-exact": 537.8,
+    "numpy-1thread": 666.8,
+    "qdrant-edge": 736.9,
+    "lancedb": 2.5,
+    "sqlite-vec": 8.7,
+    "duckdb": 67.2
+   },
+   "one_core": []
+  },
+  {
+   "dataset": "glove",
+   "filter": "ts1",
+   "mode": "all",
+   "eligible": 11835,
+   "qenlo": [
+    1246.7,
+    1330.1
+   ],
+   "qenlo_med": 1272.2,
+   "qenlo_py": [
+    1104.9,
+    1183.3
+   ],
+   "qenlo_py_med": 1146.1,
+   "rival": {
+    "system": "qdrant-edge",
+    "qps": 736.9,
+    "lo": 725.4,
+    "hi": 753.6,
+    "one_core": true
+   },
+   "lead": 1.7264214954539288,
+   "others": {
+    "faiss-flat": 225.6,
+    "usearch-exact": 537.8,
+    "numpy-1thread": 666.8,
+    "qdrant-edge": 736.9,
+    "qdrant-grpc": 383.8,
+    "lancedb": 2.5,
+    "sqlite-vec": 8.7,
+    "duckdb": 67.2
+   },
+   "one_core": [
     "faiss-flat",
     "usearch-exact",
     "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
-    "lancedb"
-   ]
-  },
-  {
-   "dataset": "glove",
-   "filter": "none",
-   "mode": "tput",
-   "eligible": 1183514,
-   "qenlo": [
-    1864.4,
-    1920.7
-   ],
-   "qenlo_py": null,
-   "rival": {
-    "system": "faiss-flat",
-    "qps": 452.6,
-    "one_core": false
-   },
-   "lead": 4.119310649580203,
-   "others": {
-    "faiss-flat": 452.6,
-    "qdrant-edge": 34.1,
-    "qdrant-grpc": 124.4,
-    "usearch-exact": 42.6
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts50",
-   "mode": "1t",
-   "eligible": 591757,
-   "qenlo": [
-    80.4,
-    92.0
-   ],
-   "qenlo_py": null,
-   "rival": {
-    "system": "faiss-flat",
-    "qps": 20.6,
-    "one_core": false
-   },
-   "lead": 3.9029126213592233,
-   "others": {
-    "faiss-flat": 20.6,
-    "numpy-1thread": 8.0,
-    "qdrant-edge": 9.7,
-    "duckdb": 4.7,
-    "sqlite-vec": 5.9,
-    "lancedb": 2.3,
-    "usearch-exact": 12.2
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts50",
-   "mode": "all",
-   "eligible": 591757,
-   "qenlo": [
-    250.2,
-    254.8
-   ],
-   "qenlo_py": [
-    255.6,
-    256.3
-   ],
-   "rival": {
-    "system": "faiss-flat",
-    "qps": 20.6,
-    "one_core": true
-   },
-   "lead": 12.145631067961164,
-   "others": {
-    "qdrant-edge": 9.7,
-    "qdrant-grpc": 17.4,
-    "faiss-flat": 20.6,
-    "numpy-1thread": 8.0,
-    "duckdb": 4.7,
-    "sqlite-vec": 5.9,
-    "lancedb": 2.3,
-    "usearch-exact": 12.2
-   },
-   "one_core": [
     "qdrant-edge",
-    "faiss-flat",
-    "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
     "lancedb",
-    "usearch-exact"
+    "sqlite-vec",
+    "duckdb"
    ]
   },
   {
    "dataset": "glove",
-   "filter": "ts50",
+   "filter": "ts1",
    "mode": "tput",
-   "eligible": 591757,
+   "eligible": 11835,
    "qenlo": [
-    1752.7,
-    1905.9
+    21833.8,
+    23763.7
    ],
+   "qenlo_med": 22563.5,
    "qenlo_py": null,
-   "rival": {
-    "system": "qdrant-grpc",
-    "qps": 178.3,
-    "one_core": false
-   },
-   "lead": 9.830061693774537,
-   "others": {
-    "faiss-flat": 75.4,
-    "qdrant-edge": 61.6,
-    "qdrant-grpc": 178.3,
-    "usearch-exact": 88.5
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts10",
-   "mode": "1t",
-   "eligible": 118351,
-   "qenlo": [
-    213.3,
-    215.9
-   ],
-   "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 63.4,
+    "qps": 5276.8,
+    "lo": 5232.3,
+    "hi": 5316.1,
     "one_core": false
    },
-   "lead": 3.3643533123028395,
+   "lead": 4.275981655548818,
    "others": {
-    "faiss-flat": 42.1,
-    "numpy-1thread": 38.4,
-    "qdrant-edge": 49.2,
-    "duckdb": 9.3,
-    "sqlite-vec": 7.6,
-    "lancedb": 2.6,
-    "usearch-exact": 63.4
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts10",
-   "mode": "all",
-   "eligible": 118351,
-   "qenlo": [
-    348.3,
-    354.9
-   ],
-   "qenlo_py": [
-    352.3,
-    366.8
-   ],
-   "rival": {
-    "system": "qdrant-grpc",
-    "qps": 76.7,
-    "one_core": false
-   },
-   "lead": 4.541069100391134,
-   "others": {
-    "qdrant-edge": 49.2,
-    "qdrant-grpc": 76.7,
-    "faiss-flat": 42.1,
-    "numpy-1thread": 38.4,
-    "duckdb": 9.3,
-    "sqlite-vec": 7.6,
-    "lancedb": 2.6,
-    "usearch-exact": 63.4
-   },
-   "one_core": [
-    "qdrant-edge",
-    "faiss-flat",
-    "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
-    "lancedb",
-    "usearch-exact"
-   ]
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts10",
-   "mode": "tput",
-   "eligible": 118351,
-   "qenlo": [
-    3572.4,
-    3973.4
-   ],
-   "qenlo_py": null,
-   "rival": {
-    "system": "qdrant-grpc",
-    "qps": 744.9,
-    "one_core": false
-   },
-   "lead": 4.795811518324608,
-   "others": {
-    "faiss-flat": 212.9,
-    "qdrant-edge": 278.9,
-    "qdrant-grpc": 744.9,
-    "usearch-exact": 417.2
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts1",
-   "mode": "1t",
-   "eligible": 11835,
-   "qenlo": [
-    1624.2,
-    1700.0
-   ],
-   "qenlo_py": null,
-   "rival": {
-    "system": "qdrant-edge",
-    "qps": 713.5,
-    "one_core": false
-   },
-   "lead": 2.276384022424667,
-   "others": {
-    "faiss-flat": 232.1,
-    "numpy-1thread": 695.3,
-    "qdrant-edge": 713.5,
-    "duckdb": 65.0,
-    "sqlite-vec": 8.9,
-    "lancedb": 2.8,
-    "usearch-exact": 574.9
-   },
-   "one_core": []
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts1",
-   "mode": "all",
-   "eligible": 11835,
-   "qenlo": [
-    1736.7,
-    1771.5
-   ],
-   "qenlo_py": [
-    1406.9,
-    1599.3
-   ],
-   "rival": {
-    "system": "qdrant-edge",
-    "qps": 713.5,
-    "one_core": true
-   },
-   "lead": 2.4340574632095304,
-   "others": {
-    "qdrant-edge": 713.5,
-    "qdrant-grpc": 441.0,
-    "faiss-flat": 232.1,
-    "numpy-1thread": 695.3,
-    "duckdb": 65.0,
-    "sqlite-vec": 8.9,
-    "lancedb": 2.8,
-    "usearch-exact": 574.9
-   },
-   "one_core": [
-    "qdrant-edge",
-    "faiss-flat",
-    "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
-    "lancedb",
-    "usearch-exact"
-   ]
-  },
-  {
-   "dataset": "glove",
-   "filter": "ts1",
-   "mode": "tput",
-   "eligible": 11835,
-   "qenlo": [
-    28290.9,
-    31775.8
-   ],
-   "qenlo_py": null,
-   "rival": {
-    "system": "usearch-exact",
-    "qps": 6239.4,
-    "one_core": false
-   },
-   "lead": 4.5342340609674014,
-   "others": {
-    "faiss-flat": 846.3,
-    "qdrant-edge": 2661.6,
-    "qdrant-grpc": 2743.3,
-    "usearch-exact": 6239.4
+    "faiss-flat": 879.3,
+    "usearch-exact": 5276.8,
+    "qdrant-edge": 2587.3,
+    "qdrant-grpc": 2423.7
    },
    "one_core": []
   },
@@ -887,24 +1019,28 @@
    "mode": "1t",
    "eligible": 1184,
    "qenlo": [
-    26182.4,
-    27850.0
+    22592.5,
+    25081.0
    ],
+   "qenlo_med": 24092.3,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 5614.9,
+    "qps": 5099.5,
+    "lo": 4989.1,
+    "hi": 5531.4,
     "one_core": false
    },
-   "lead": 4.663021603234252,
+   "lead": 4.724443572899304,
    "others": {
-    "faiss-flat": 321.5,
-    "numpy-1thread": 3167.5,
-    "qdrant-edge": 4456.9,
-    "duckdb": 134.3,
-    "sqlite-vec": 12.0,
-    "lancedb": 2.7,
-    "usearch-exact": 5614.9
+    "faiss-flat": 277.6,
+    "usearch-exact": 5099.5,
+    "numpy-1thread": 3130.2,
+    "qdrant-edge": 4709.1,
+    "lancedb": 2.5,
+    "sqlite-vec": 11.8,
+    "duckdb": 125.5
    },
    "one_core": []
   },
@@ -914,37 +1050,40 @@
    "mode": "all",
    "eligible": 1184,
    "qenlo": [
-    26253.3,
-    28158.8
+    22592.5,
+    25081.0
    ],
+   "qenlo_med": 24212.9,
    "qenlo_py": [
-    18998.7,
-    19770.6
+    11067.2,
+    13771.9
    ],
+   "qenlo_py_med": 11794.9,
    "rival": {
     "system": "usearch-exact",
-    "qps": 5614.9,
+    "qps": 5099.5,
+    "lo": 4989.1,
+    "hi": 5531.4,
     "one_core": true
    },
-   "lead": 4.6756487203690185,
+   "lead": 4.748092950289244,
    "others": {
-    "qdrant-edge": 4456.9,
-    "qdrant-grpc": 617.5,
-    "faiss-flat": 321.5,
-    "numpy-1thread": 3167.5,
-    "duckdb": 134.3,
-    "sqlite-vec": 12.0,
-    "lancedb": 2.7,
-    "usearch-exact": 5614.9
+    "faiss-flat": 282.1,
+    "usearch-exact": 5099.5,
+    "numpy-1thread": 3130.2,
+    "qdrant-edge": 4709.1,
+    "qdrant-grpc": 483.7,
+    "lancedb": 2.5,
+    "sqlite-vec": 11.8,
+    "duckdb": 125.5
    },
    "one_core": [
-    "qdrant-edge",
-    "faiss-flat",
+    "usearch-exact",
     "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
+    "qdrant-edge",
     "lancedb",
-    "usearch-exact"
+    "sqlite-vec",
+    "duckdb"
    ]
   },
   {
@@ -953,21 +1092,25 @@
    "mode": "tput",
    "eligible": 1184,
    "qenlo": [
-    116342.1,
-    128546.7
+    74089.8,
+    83328.5
    ],
+   "qenlo_med": 81438.5,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 40321.3,
+    "qps": 33872.9,
+    "lo": 31665.2,
+    "hi": 37235.5,
     "one_core": false
    },
-   "lead": 2.885375719532852,
+   "lead": 2.404237605873722,
    "others": {
-    "faiss-flat": 1180.5,
-    "qdrant-edge": 14113.4,
-    "qdrant-grpc": 4148.8,
-    "usearch-exact": 40321.3
+    "faiss-flat": 1117.0,
+    "usearch-exact": 33872.9,
+    "qdrant-edge": 15401.6,
+    "qdrant-grpc": 3522.3
    },
    "one_core": []
   },
@@ -977,24 +1120,28 @@
    "mode": "1t",
    "eligible": 597,
    "qenlo": [
-    43305.6,
-    43816.2
+    35716.5,
+    39616.1
    ],
+   "qenlo_med": 38078.5,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 10608.2,
+    "qps": 8890.7,
+    "lo": 8007.9,
+    "hi": 9679.9,
     "one_core": false
    },
-   "lead": 4.082275975189004,
+   "lead": 4.282958597185823,
    "others": {
-    "faiss-flat": 305.0,
-    "numpy-1thread": 4448.0,
-    "qdrant-edge": 7516.2,
-    "duckdb": 130.3,
-    "sqlite-vec": 13.1,
-    "lancedb": 2.7,
-    "usearch-exact": 10608.2
+    "faiss-flat": 312.7,
+    "usearch-exact": 8890.7,
+    "numpy-1thread": 3656.8,
+    "qdrant-edge": 6804.7,
+    "lancedb": 2.5,
+    "sqlite-vec": 12.3,
+    "duckdb": 132.3
    },
    "one_core": []
   },
@@ -1004,37 +1151,41 @@
    "mode": "all",
    "eligible": 597,
    "qenlo": [
-    51675.7,
-    54424.4
+    38832.3,
+    46702.4
    ],
+   "qenlo_med": 45627.6,
    "qenlo_py": [
-    28528.4,
-    28638.9
+    18480.2,
+    19490.7
    ],
+   "qenlo_py_med": 19093.2,
    "rival": {
     "system": "usearch-exact",
-    "qps": 10608.2,
+    "qps": 8890.7,
+    "lo": 8007.9,
+    "hi": 9679.9,
     "one_core": true
    },
-   "lead": 4.871297675383193,
+   "lead": 5.132059342908882,
    "others": {
-    "qdrant-edge": 7516.2,
-    "qdrant-grpc": 634.0,
-    "faiss-flat": 305.0,
-    "numpy-1thread": 4448.0,
-    "duckdb": 130.3,
-    "sqlite-vec": 13.1,
-    "lancedb": 2.7,
-    "usearch-exact": 10608.2
+    "faiss-flat": 312.7,
+    "usearch-exact": 8890.7,
+    "numpy-1thread": 3656.8,
+    "qdrant-edge": 6804.7,
+    "qdrant-grpc": 511.8,
+    "lancedb": 2.5,
+    "sqlite-vec": 12.3,
+    "duckdb": 132.3
    },
    "one_core": [
-    "qdrant-edge",
     "faiss-flat",
+    "usearch-exact",
     "numpy-1thread",
-    "duckdb",
-    "sqlite-vec",
+    "qdrant-edge",
     "lancedb",
-    "usearch-exact"
+    "sqlite-vec",
+    "duckdb"
    ]
   },
   {
@@ -1043,30 +1194,36 @@
    "mode": "tput",
    "eligible": 597,
    "qenlo": [
-    321257.8,
-    341217.0
+    153701.0,
+    244946.0
    ],
+   "qenlo_med": 207554.2,
    "qenlo_py": null,
+   "qenlo_py_med": null,
    "rival": {
     "system": "usearch-exact",
-    "qps": 77847.7,
+    "qps": 60262.7,
+    "lo": 52167.9,
+    "hi": 65434.5,
     "one_core": false
    },
-   "lead": 4.126747482584585,
+   "lead": 3.4441569992715233,
    "others": {
-    "faiss-flat": 1043.9,
-    "qdrant-edge": 20145.6,
-    "qdrant-grpc": 4114.2,
-    "usearch-exact": 77847.7
+    "faiss-flat": 1216.6,
+    "usearch-exact": 60262.7,
+    "qdrant-edge": 20462.8,
+    "qdrant-grpc": 3826.0
    },
    "one_core": []
   }
  ],
  "summary": {
+  "run": "r8",
   "setups": 36,
   "wins": 36,
-  "min_lead": 1.9473433604071415,
-  "median_lead": 4.297144222166482,
-  "max_lead": 13.23517382413088
+  "wins_every_repeat": 36,
+  "min_lead": 1.7230289048717602,
+  "median_lead": 3.7682457244001846,
+  "max_lead": 10.496919917864476
  }
 }

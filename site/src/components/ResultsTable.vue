@@ -8,7 +8,9 @@ type Cell = {
   mode: string
   eligible: number
   qenlo: [number, number]
+  qenlo_med: number
   qenlo_py: [number, number] | number | null
+  qenlo_py_med?: number | null
   rival: { system: string; qps: number; one_core: boolean }
   lead: number
   others: Record<string, number>
@@ -92,8 +94,8 @@ function best(r: Cell) {
     </div>
 
     <p class="rt-cap" id="rt-cap">
-      Queries per second, higher is better, {{ modeNote }}. Qenlo shows the range over two runs, and the lead divides the
-      slower run by the fastest other system.
+      Queries per second, higher is better, {{ modeNote }}. Each number is the median of three repeats. Qenlo also shows its
+      slowest to fastest repeat, and the lead divides its median by the fastest other system's.
     </p>
     <div class="rt-scroll" :class="{ every }" tabindex="0" role="region" aria-labelledby="rt-cap">
       <table>
@@ -117,8 +119,8 @@ function best(r: Cell) {
           <tr v-for="r in rows" :key="r.filter">
             <th scope="row" class="sticky">{{ FILTERS[r.filter] }}</th>
             <td class="num dim rows">{{ rows_(r.eligible) }}</td>
-            <td class="num q">{{ qps(r.qenlo[0]) }}<span class="hi"> to {{ qps(r.qenlo[1]) }}</span></td>
-            <td v-if="hasPy" class="num">{{ py(r.qenlo_py) }}</td>
+            <td class="num q">{{ qps(r.qenlo_med) }}<span class="hi"> ({{ qps(r.qenlo[0]) }} to {{ qps(r.qenlo[1]) }})</span></td>
+            <td v-if="hasPy" class="num">{{ r.qenlo_py_med != null ? qps(r.qenlo_py_med) : "·" }}<span v-if="r.qenlo_py_med != null" class="hi"> ({{ py(r.qenlo_py) }})</span></td>
             <template v-if="every">
               <td v-for="s in shown" :key="s" class="num" :class="{ best: s === best(r) }">
                 {{ r.others[s] != null ? qps(r.others[s]) : "·" }}<sup v-if="r.one_core?.includes(s)" title="From its one-core run">1</sup>

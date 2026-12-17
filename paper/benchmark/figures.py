@@ -136,7 +136,7 @@ def fig_overview():
     fig, axes = pair()
     for ax, ds in zip(axes, ["nytimes", "glove"]):
         c = cell(ds, "none", "1t")
-        rows = [("qenlo", c["qenlo"][0])] + [(s, v["qps"]) for s, v in c["others"].items()]
+        rows = [("qenlo", c["qenlo_med"])] + [(s, v["qps"]) for s, v in c["others"].items()]
         rows.sort(key=lambda r: r[1])
         y = range(len(rows))
         ax.barh(
@@ -222,11 +222,11 @@ def fig_selectivity():
                 h, = ax.plot([p[0] for p in pts], [p[1] for p in pts], color=COLOR[s], marker=MARK[s],
                              markersize=4, linewidth=1.3, zorder=3)
                 seen[s] = h
-            h, = ax.plot(xs, [c["qenlo"][0] for c in cs], color=COLOR["qenlo"], marker="o", markersize=5,
+            h, = ax.plot(xs, [c["qenlo_med"] for c in cs], color=COLOR["qenlo"], marker="o", markersize=5,
                          linewidth=2.2, zorder=4)
             seen["qenlo"] = h
             if mode == "all":
-                h, = ax.plot(xs, [c["qenlo_py"][0] for c in cs], color=COLOR["qenlo"], marker="o",
+                h, = ax.plot(xs, [c["qenlo_py_med"] for c in cs], color=COLOR["qenlo"], marker="o",
                              markersize=3.5, linewidth=1.3, linestyle=(0, (3, 2)), zorder=4)
                 seen["qenlo_py"] = h
             ax.set_xscale("log")
@@ -299,7 +299,7 @@ def fig_ingest():
     fig, axes = pair()
     for ax, ds in zip(axes, ["nytimes", "glove"]):
         ing = DATA["ingest"][ds]
-        rows = sorted(((s, v) for s, v in ing.items() if s != "qenlo_py"), key=lambda r: -r[1])
+        rows = sorted(((s, v) for s, v in ing.items() if s not in ("qenlo_py", "qenlo_avx2")), key=lambda r: -r[1])
         names = {**NAME}
         for i, (s, v) in enumerate(rows):
             ax.barh(i, v, height=0.62, color=COLOR["qenlo"] if s == "qenlo" else MUTED_BAR, zorder=2)
@@ -313,7 +313,8 @@ def fig_ingest():
     save(fig, "fig5-ingest")
 
 
-# Figure 6: robustness. Each dot is one setup; x is the lead over the fastest other system.
+# Figure 6: robustness. Each dot is one setup; x is the slowest Qenlo repeat over the fastest repeat
+# of the fastest other system, so a dot right of 1 means Qenlo led in every repeat.
 def fig_robustness():
     fig, ax = plt.subplots(figsize=(3.6, 2.9) if PHONE else (7.2, 2.4))
     series = [
@@ -327,7 +328,7 @@ def fig_robustness():
             q = c.get(key)
             if not q:
                 continue
-            vals.append(min(q) / c["rival"]["qps"])
+            vals.append(min(q) / c["rival"]["hi"])  # worst repeat against the rival's best
         vals.sort()
         jitter = [((i * 37) % 11 - 5) * 0.035 for i in range(len(vals))]
         ax.scatter(vals, [row + j for j in jitter], s=22, color=col, edgecolor=SURFACE, linewidth=0.8,

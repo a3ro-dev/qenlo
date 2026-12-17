@@ -121,10 +121,11 @@ def table_appendix(ds):
             best = max(v["qps"] for v in c["pool"].values())
             q = c["qenlo"]
             py = c["qenlo_py"]
+            rng = lambda r: f"<br><small>{n(r[0])}–{n(r[1])}</small>"
             tds = [
                 f"<td>{FILTER_LABEL[f]}</td><td>{SHORT_MODE[m]}</td>",
-                f"<td class=num><b>{n(q[0])}–{n(q[1])}</b></td>",
-                f"<td class=num>{n(py[0])}–{n(py[1])}</td>" if py else "<td class=num>·</td>",
+                f"<td class=num><b>{n(c['qenlo_med'])}</b>{rng(q)}</td>",
+                f"<td class=num>{n(c['qenlo_py_med'])}{rng(py)}</td>" if py else "<td class=num>·</td>",
             ]
             for s in systems:
                 v = c["pool"].get(s)
@@ -153,7 +154,7 @@ def table_ingest():
 
 
 def sensitivity():
-    """Recompute nested subsets using the same per-cell rival and slower Qenlo run."""
+    """Recompute nested subsets using the same per-cell rival and median over repeats."""
     groups = [
         ("All setups", cells()),
         ("Metadata filters only", [c for c in cells() if c["filter"] != "none"]),
